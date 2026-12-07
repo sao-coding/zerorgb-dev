@@ -1,0 +1,35 @@
+# plugin community.asus-aura 0.1.0 (permissions ["hid"])
+# enumerated 1 endpoint(s)
+# candidate [match] hid path=virtual:aura 0b05:19af usage_page=0xff72 usage=161 interface=2 serial=Some("9876543210") product=Some("AURA LED Controller")
+# plan: main=virtual:aura
+# opened 1 endpoint(s); role "main" is the primary
+main write report=0xec ec82000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+main read ec0241554c41332d415233322d30333039000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+main write report=0xec ecb0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+main read ec3000001e9f03010000783c00010000783c00010000783c0000000000000000030301f40000000000000000000000000000000000000000000000000000000000
+main write report=0xec ec52530001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+# device id=community.asus-aura/9876543210 name="ASUS Aura Mainboard (AULA3-AR32-0309)" vendor="ASUS" max_fps=30
+# zone argb0 leds=300 kind=Linear hardware_effects=["hw:breathing", "hw:flashing", "hw:spectrum_cycle", "hw:rainbow", "hw:spectrum_breathing", "hw:chase_fade", "hw:spectrum_chase_fade", "hw:chase", "hw:spectrum_chase", "hw:spectrum_wave", "hw:chase_rainbow_pulse", "hw:random_flicker", "hw:gentle_transition", "hw:wave_propagation", "hw:wave_propagation_pause", "hw:red_pulse"]
+# zone argb1 leds=300 kind=Linear hardware_effects=["hw:breathing", "hw:flashing", "hw:spectrum_cycle", "hw:rainbow", "hw:spectrum_breathing", "hw:chase_fade", "hw:spectrum_chase_fade", "hw:chase", "hw:spectrum_chase", "hw:spectrum_wave", "hw:chase_rainbow_pulse", "hw:random_flicker", "hw:gentle_transition", "hw:wave_propagation", "hw:wave_propagation_pause", "hw:red_pulse"]
+# zone argb2 leds=300 kind=Linear hardware_effects=["hw:breathing", "hw:flashing", "hw:spectrum_cycle", "hw:rainbow", "hw:spectrum_breathing", "hw:chase_fade", "hw:spectrum_chase_fade", "hw:chase", "hw:spectrum_chase", "hw:spectrum_wave", "hw:chase_rainbow_pulse", "hw:random_flicker", "hw:gentle_transition", "hw:wave_propagation", "hw:wave_propagation_pause", "hw:red_pulse"]
+# setting argb0_leds int 1..=500 default=60
+# setting argb1_leds int 1..=500 default=60
+# setting argb2_leds int 1..=500 default=60
+# action render:argb0:#aabbcc
+main write report=0xec ec35000000ff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+main write report=0xec ec40000014aabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbcc
+main write report=0xec ec40001414aabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbcc
+main write report=0xec ec40002814aabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbcc
+main write report=0xec ec40003c14aabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbcc
+main write report=0xec ec40005014aabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbcc
+main write report=0xec ec40006414aabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbcc
+main write report=0xec ec40007814aabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbcc
+main write report=0xec ec40008c14aabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbcc
+main write report=0xec ec4000a014aabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbcc
+main write report=0xec ec4000b414aabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbcc
+main write report=0xec ec4000c814aabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbcc
+main write report=0xec ec4000dc14aabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbcc
+main write report=0xec ec4000f014aabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbcc
+main write report=0xec ec40100414aabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbcc
+main write report=0xec ec40901814aabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbccaabbcc
+# rendered one frame to zone argb0

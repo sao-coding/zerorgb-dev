@@ -1,0 +1,6 @@
+static:mainboard:#102030
+static:argb0:#405060
+effect:argb1:hw:breathing
+render:mainboard:#0a0b0c
+render:argb1:#0d0e0f
+shutdown

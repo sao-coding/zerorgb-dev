@@ -1,0 +1,99 @@
+{
+  "description": "One TL V2 LCD screen next to its 3-fan group: lazy init (revision, frame rate, GetVer), then a large and a small frame (padding of the reused buffer must be cleared).",
+  "endpoints": [
+    {
+      "transport": "usb",
+      "name": "tx",
+      "vid": "0x0416",
+      "pid": "0x8040",
+      "serial": "SLV3TX_V1.6",
+      "product": "SLV3TX_V1.6",
+      "port_chain": [
+        14,
+        7,
+        3
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "11",
+          "reply_ep": "0x81",
+          "reply": "11 e8c4b2a09f10 0000ffff 0105"
+        }
+      ]
+    },
+    {
+      "transport": "usb",
+      "name": "rx",
+      "vid": "0x0416",
+      "pid": "0x8041",
+      "serial": "SLV3RX_V1.6",
+      "product": "SLV3RX_V1.6",
+      "port_chain": [
+        14,
+        7,
+        2
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "1001",
+          "reply_ep": "0x81",
+          "reply": "10010000d4a1c0e5f801e8c4b2a09f100802000000000003000000012020200004d204ba04ae000080808000051c"
+        }
+      ]
+    },
+    {
+      "transport": "usb",
+      "name": "lcd1",
+      "vid": "0x1cbe",
+      "pid": "0x0006",
+      "serial": "07617ad27b1712a6",
+      "product": "TL-LCD Wireless-1.4",
+      "port_chain": [
+        14,
+        3,
+        4
+      ],
+      "driver": "WINUSB",
+      "interfaces": [
+        {
+          "number": 0,
+          "class": 255,
+          "endpoints": [
+            {
+              "address": "0x01",
+              "kind": "bulk",
+              "max_packet_size": 512
+            },
+            {
+              "address": "0x81",
+              "kind": "bulk",
+              "max_packet_size": 512
+            }
+          ]
+        }
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "",
+          "reply_ep": "0x81",
+          "reply": "0a00000000000000544c2d4c43442d46572d5445535400000000000000000000"
+        }
+      ]
+    }
+  ],
+  "golden": {
+    "lcd": {
+      "lcd": [
+        {
+          "image": "tests/data/solid400.jpg"
+        },
+        {
+          "image": "tests/data/small64.jpg"
+        }
+      ]
+    }
+  }
+}

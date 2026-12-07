@@ -1,0 +1,11 @@
+[package]
+name = "zerorgb-core"
+description = "Vendor-neutral device/capability model and transport contracts for zerorgb"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+palette.workspace = true

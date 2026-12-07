@@ -1,0 +1,4 @@
+keepalive_ms=1000
+screen_type=7
+power_on_value=9
+control_delay_ms=500

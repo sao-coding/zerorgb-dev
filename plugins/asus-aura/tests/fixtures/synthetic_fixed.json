@@ -1,0 +1,28 @@
+{
+  "description": "Invented board (not hardware): fixed zone of 8 LEDs, 2 ARGB headers, firmware not AR32 so the fixed zone uses effect channel 0 and header i uses channel i+1.",
+  "endpoints": [
+    {
+      "transport": "hid",
+      "name": "aura",
+      "vid": "0x0B05",
+      "pid": "0x18F3",
+      "usage_page": "0xFF72",
+      "usage": "0xA1",
+      "interface": 2,
+      "serial": "SYNTH1",
+      "product": "AURA LED Controller",
+      "responses": [
+        {
+          "on": "write",
+          "prefix": "ec82",
+          "reply": "ec0241554c41332d415232322d30303031000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "ecb0",
+          "reply": "ec30000000000200000000000000000000000000000000000000000000000008000200000000000000000000000000000000000000000000000000000000000000"
+        }
+      ]
+    }
+  ]
+}

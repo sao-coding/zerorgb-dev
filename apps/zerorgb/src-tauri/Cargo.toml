@@ -1,0 +1,32 @@
+[package]
+name = "zerorgb-app"
+description = "zerorgb desktop app (Tauri)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+zerorgb-core.workspace = true
+zerorgb-api.workspace = true
+zerorgb-runtime.workspace = true
+zerorgb-pipe.workspace = true
+zerorgb-display.workspace = true
+tauri.workspace = true
+tauri-plugin-single-instance.workspace = true
+tauri-plugin-dialog.workspace = true
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tracing-appender.workspace = true
+directories.workspace = true
+
+[lib]
+name = "zerorgb_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]

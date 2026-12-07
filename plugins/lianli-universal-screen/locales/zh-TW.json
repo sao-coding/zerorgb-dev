@@ -1,0 +1,14 @@
+{
+  "_meta": {
+    "name": "繁體中文"
+  },
+  "plugin": {
+    "name": "聯力 Universal Screen 8.8\""
+  },
+  "zone": {
+    "ring": "燈環"
+  },
+  "display": {
+    "lcd": "LCD"
+  }
+}

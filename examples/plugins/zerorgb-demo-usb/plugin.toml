@@ -1,0 +1,22 @@
+id = "example.virtual-usb-pair"
+name = "zerorgb demo USB pair"
+version = "0.1.0"
+api = "1"
+license = "MIT"
+protocol_provenance = "own"
+entry = "main.luau"
+permissions = ["usb"]
+
+# Primary endpoint: the invented "TX" dongle (pid.codes test VID, PID 2). It carries LED data.
+[[match]]
+transport = "usb"
+vid = 0x1209
+pid = 0x0002
+interface = 0
+
+# Companion: the invented "RX" dongle (PID 3). It carries fan control and tachometer data.
+[[companion]]
+role = "rx"
+transport = "usb"
+vid = 0x1209
+pid = 0x0003

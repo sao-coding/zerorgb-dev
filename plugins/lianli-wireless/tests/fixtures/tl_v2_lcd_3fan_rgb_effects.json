@@ -1,0 +1,133 @@
+{
+  "description": "Looping animations (hw:rainbow, hw:color_cycle, hw:breathing) uploaded as compressed multi-frame loops.",
+  "endpoints": [
+    {
+      "transport": "usb",
+      "name": "tx",
+      "vid": "0x0416",
+      "pid": "0x8040",
+      "serial": "SLV3TX_V1.6",
+      "product": "SLV3TX_V1.6",
+      "port_chain": [
+        14,
+        7,
+        3
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "11",
+          "reply_ep": "0x81",
+          "reply": "11 e8c4b2a09f10 0000ffff 0105"
+        }
+      ]
+    },
+    {
+      "transport": "usb",
+      "name": "rx",
+      "vid": "0x0416",
+      "pid": "0x8041",
+      "serial": "SLV3RX_V1.6",
+      "product": "SLV3RX_V1.6",
+      "port_chain": [
+        14,
+        7,
+        2
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "1001",
+          "reply_ep": "0x81",
+          "reply": "10010000d4a1c0e5f801e8c4b2a09f100802000000000003000000012020200004d204ba04ae000080808000051c"
+        }
+      ]
+    }
+  ],
+  "golden": {
+    "capture": [
+      "rf:20"
+    ],
+    "dedupe": [],
+    "expect": [
+      {
+        "rgb": {
+          "mac": "d4a1c0e5f801",
+          "zones": [
+            {
+              "effect": "rainbow",
+              "speed": 60,
+              "brightness": 100,
+              "reverse": false
+            },
+            {
+              "static": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "static": [
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "rgb": {
+          "mac": "d4a1c0e5f801",
+          "zones": [
+            {
+              "effect": "rainbow",
+              "speed": 60,
+              "brightness": 100,
+              "reverse": false
+            },
+            {
+              "effect": "color_cycle",
+              "speed": 80,
+              "brightness": 100,
+              "reverse": false
+            },
+            {
+              "static": [
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "rgb": {
+          "mac": "d4a1c0e5f801",
+          "zones": [
+            {
+              "effect": "rainbow",
+              "speed": 60,
+              "brightness": 100,
+              "reverse": false
+            },
+            {
+              "effect": "color_cycle",
+              "speed": 80,
+              "brightness": 100,
+              "reverse": false
+            },
+            {
+              "effect": "breathing",
+              "speed": 20,
+              "brightness": 100,
+              "reverse": false
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

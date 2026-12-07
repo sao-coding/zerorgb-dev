@@ -1,0 +1,16 @@
+step=init enc=winusb cmd=0x7b len=512 params=
+step=init enc=winusb cmd=0x0a len=512 params=
+step=init enc=winusb cmd=0x0f len=512 params=78
+step=init enc=winusb cmd=0x11 len=512 params=
+step=init enc=winusb cmd=0x34 len=512 params=00
+step=clear enc=winusb cmd=0x66 len=4165 params=00000e45 payload_len=3653 payload_crc32=7ddb1443
+step=image enc=winusb cmd=0x65 len=1284 params=00000304 payload_len=772 payload_crc32=c8d98200
+step=poll enc=winusb cmd=0x7a len=512 params=
+step=poll enc=winusb cmd=0x7a len=512 params=
+step=poll enc=winusb cmd=0x7a len=512 params=
+step=poll enc=winusb cmd=0x7a len=512 params=
+step=poll enc=winusb cmd=0x7a len=512 params=
+step=poll enc=winusb cmd=0x7a len=512 params=
+step=poll enc=winusb cmd=0x7a len=512 params=
+step=poll enc=winusb cmd=0x7a len=512 params=
+step=brightness enc=winusb cmd=0x0e len=512 params=32

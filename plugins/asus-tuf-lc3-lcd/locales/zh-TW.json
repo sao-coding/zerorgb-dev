@@ -1,0 +1,66 @@
+{
+  "_meta": {
+    "name": "繁體中文"
+  },
+  "plugin": {
+    "name": "ASUS TUF GAMING LC III 360 ARGB LCD（水冷頭螢幕）"
+  },
+  "device": {
+    "TUF GAMING LC III 360 ARGB LCD": "TUF GAMING LC III 360 ARGB LCD 水冷頭螢幕"
+  },
+  "display": {
+    "lcd": "LCD"
+  },
+  "setting": {
+    "screen_type": {
+      "label": "螢幕類型值",
+      "description": "用來選擇「顯示上傳圖片」的螢幕類型指令參數。規格內容不一致：1（最終程式碼）或 2（廠商分析）。",
+      "option": {
+        "1": "1（最終程式碼路徑）",
+        "2": "2（廠商分析）"
+      }
+    },
+    "screen_type_timing": {
+      "label": "螢幕類型指令時機",
+      "description": "螢幕類型指令要在畫面資料之前（預設）、之後、前後皆送，或完全不送。",
+      "option": {
+        "before": "畫面之前",
+        "after": "畫面之後",
+        "both": "前後皆送",
+        "never": "不送"
+      }
+    },
+    "power_on_value": {
+      "label": "開啟電源參數",
+      "description": "用來開啟面板的顯示電源指令參數。規格程式碼使用 0（開）/ 1（關）；某個探測流程則以 1 代表開。",
+      "option": {
+        "0": "0 = 開，1 = 關",
+        "1": "1 = 開，0 = 關"
+      }
+    },
+    "resend_controls_each_frame": {
+      "label": "每個畫面都重送控制指令",
+      "description": "開啟：每個畫面前都先送電源、亮度與螢幕類型（參考實作的行為；在實機上會讓動畫閃爍）。關閉（預設，2026-12-06 已驗證）：只在啟動後的第一個畫面前送一次。"
+    },
+    "brightness_scale": {
+      "label": "亮度範圍",
+      "description": "0–100 % 的傳送方式。「百分比」：直接送 0..100（規格預設 100）。「位元組」：0..255（規格假設的範圍）。",
+      "option": {
+        "percent": "0..100",
+        "byte": "0..255"
+      }
+    },
+    "brightness_zero_powers_off": {
+      "label": "亮度 0 時同時關閉面板電源",
+      "description": "主機將亮度設為 0（螢幕「關閉」）時，一併送出關閉電源指令。預設關閉（電源指令的極性尚不確定）。"
+    },
+    "control_delay_ms": {
+      "label": "每個控制指令後的延遲（毫秒）",
+      "description": "規格未說明是否需要延遲（其工具使用 50–120 毫秒，正式程式碼則不延遲）。"
+    },
+    "keepalive_ms": {
+      "label": "每 N 毫秒重送畫面（0 = 關閉）",
+      "description": "尚不清楚面板是否需要重新整理。0 為停用；否則範圍為 100..60000（規格的輔助工具使用 1000）。"
+    }
+  }
+}

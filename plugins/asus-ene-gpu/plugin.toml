@@ -1,0 +1,22 @@
+id = "community.asus-ene-gpu"
+name = "ASUS GPU lighting (ENE over NVIDIA I2C)"
+version = "0.1.0"
+api = "1"
+license = "MIT"
+# Implemented solely from the clean-room specification in this repository.
+protocol_provenance = "cleanroom-spec:docs/protocols/ene-smbus-gpu.md"
+entry = "main.luau"
+permissions = ["i2c"]
+
+# Spec 3.1: exact PCI four-way match, GPU I2C port 1, slave 0x67. Add a card only after its
+# subsystem ids and version string have been confirmed (read-only) on real hardware.
+
+# ASUS TUF GeForce RTX 5070 Ti O16G Gaming BTF White
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2C05
+subsys_vid = 0x1043
+subsys_pid = 0x8A37
+port = 1
+address = 0x67

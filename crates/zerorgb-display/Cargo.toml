@@ -1,0 +1,11 @@
+[package]
+name = "zerorgb-display"
+description = "zerorgb display pipeline: decode images / GIFs, rotate, fit, resize and encode for device screens"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+zerorgb-core.workspace = true
+thiserror.workspace = true
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif"] }

@@ -1,0 +1,71 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/zerorgb-core",
+    "crates/zerorgb-display",
+    "crates/zerorgb-api",
+    "crates/zerorgb-transport",
+    "crates/zerorgb-engine",
+    "crates/zerorgb-plugin-host",
+    "crates/zerorgb-runtime",
+    "crates/zerorgb-pipe",
+    "crates/zerorgb-nvapi-i2c",
+    "apps/zerorgb-cli",
+    "apps/zerorgb/src-tauri",
+    "tools/gpu-ene-probe",
+]
+exclude = ["tools/tauri-mem-probe"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/zerorgb/zerorgb"
+
+[workspace.dependencies]
+zerorgb-core = { path = "crates/zerorgb-core" }
+zerorgb-display = { path = "crates/zerorgb-display" }
+zerorgb-api = { path = "crates/zerorgb-api" }
+zerorgb-transport = { path = "crates/zerorgb-transport" }
+zerorgb-engine = { path = "crates/zerorgb-engine" }
+zerorgb-plugin-host = { path = "crates/zerorgb-plugin-host" }
+zerorgb-runtime = { path = "crates/zerorgb-runtime" }
+zerorgb-pipe = { path = "crates/zerorgb-pipe" }
+zerorgb-nvapi-i2c = { path = "crates/zerorgb-nvapi-i2c" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+toml = "1"
+fastrand = "2"
+palette = { version = "0.7", default-features = false, features = ["std"] }
+crc = "3"
+hex = "0.4"
+des = "0.9"
+cbc = "0.2"
+schemars = "1"
+parking_lot = "0.12"
+crossbeam-channel = "0.5"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time"] }
+hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
+nusb = "0.2.9"
+mlua = { version = "0.12", features = ["luau", "send", "serialize"] }
+clap = { version = "4.6", features = ["derive"] }
+directories = "6"
+tauri = { version = "2.13", features = ["tray-icon"] }
+tauri-build = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-dialog = "2"
+base64 = "0.23"
+libloading = "0.9"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

@@ -1,0 +1,16 @@
+effect:argb1:hw:breathing
+effect:argb1:hw:flashing
+effect:argb1:hw:spectrum_cycle
+effect:argb1:hw:rainbow
+effect:argb1:hw:spectrum_breathing
+effect:argb1:hw:chase_fade
+effect:argb1:hw:spectrum_chase_fade
+effect:argb1:hw:chase
+effect:argb1:hw:spectrum_chase
+effect:argb1:hw:spectrum_wave
+effect:argb1:hw:chase_rainbow_pulse
+effect:argb1:hw:random_flicker
+effect:argb1:hw:gentle_transition
+effect:argb1:hw:wave_propagation
+effect:argb1:hw:wave_propagation_pause
+effect:argb1:hw:red_pulse

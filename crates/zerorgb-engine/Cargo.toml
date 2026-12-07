@@ -1,0 +1,10 @@
+[package]
+name = "zerorgb-engine"
+description = "Vendor-neutral lighting effects and fan-curve evaluation with fail-safes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+zerorgb-core.workspace = true
+fastrand.workspace = true

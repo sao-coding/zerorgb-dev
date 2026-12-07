@@ -1,0 +1,70 @@
+zerorgb plugin: Lian Li Wireless (TX/RX dongle)
+
+This plugin is a port of protocol knowledge and algorithms from the following
+MIT-licensed projects. Their copyright notices are reproduced below as the MIT
+license requires.
+
+----------------------------------------------------------------------------
+lian-li-linux
+https://github.com/sgtaziz/lian-li-linux
+Ported from commit ea66cd21ab4dd95dfec556a562b9a9d4dc1a1109
+
+Parts ported: the TX/RX USB framing, the RF frame layouts (PWM, clock sync,
+RGB upload, motherboard-sync switch), the device record layout, fan-type
+tables, the pacing/keepalive/retry timings, and the animation upload scheme
+(effect index hash, chunking). The test oracle in tools/rf-golden contains
+verbatim copies of several functions from that project, kept only to generate
+the golden packet files.
+
+effects.luau ports the TL fan effect renderers (crates/lianli-media/src/rgb/tl/*.rs,
+rgb/color.rs, rgb/effects/chase.rs): rainbow, rainbow morph, static, breathing,
+meteor, runway, twinkle, color cycle, cover cycle, wave, meteor shower and ripple,
+with their palette preparation, top/bottom composition and timing.
+tools/rf-golden/src/tl/ contains verbatim copies of some of those files.
+
+lcd.luau ports the wireless LCD screen protocol (crates/lianli-devices/src/slv3_lcd.rs,
+crates/lianli-devices/src/crypto.rs: DES header builder, commands, frame layout, brightness
+LUT, lazy init), and main.luau the TX video mode sequence (ensure_video_mode in
+crates/lianli-devices/src/wireless/controller.rs) and the LCD product ids per fan type
+(lcd_group_recovery.rs). tools/lcd-golden/src/orig.rs contains verbatim copies of upstream's
+PacketBuilder and brightness LUT, and tools/rf-golden/src/orig.rs a copy of the video mode
+packet sequence, kept only to generate the golden packet files.
+
+MIT License
+
+Copyright (c) 2026 sgtaziz
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----------------------------------------------------------------------------
+asus-hub (usb9_lcd/lianli/wireless.py, usb9_lcd/lianli/effects.py)
+
+The disco, blow-up, heartbeat, warning, ocean and echo effects in effects.luau
+and the default effect colors are ported from the asus-hub project and used
+with its author's permission.
+
+----------------------------------------------------------------------------
+tinyuz
+https://github.com/sisong/tinyuz
+
+The compressed stream format that the device decodes is tinyuz. The compressor
+in main.luau is an independent greedy implementation of that format, written
+against the format and checked against a decoder ported from tinyuz and
+against the vendor fixtures in lian-li-linux. tinyuz is MIT licensed,
+Copyright (c) 2012-2025 HouSisong.

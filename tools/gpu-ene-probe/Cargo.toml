@@ -1,0 +1,15 @@
+[package]
+name = "gpu-ene-probe"
+description = "Read-only probe for the ENE RGB controller on ASUS NVIDIA GPUs (NvAPI I2C)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+zerorgb-nvapi-i2c.workspace = true
+clap.workspace = true
+
+[[bin]]
+name = "gpu-ene-probe"
+path = "src/main.rs"

@@ -1,0 +1,7 @@
+{
+  "description": "TUF GAMING LC III 360 ARGB LCD as enumerated on the reference machine: 0b05:1c7b, interface 0 = control (usage page 0xFF06, OUT 0x01 / IN 0x82, 440 bytes), interface 1 = data (OUT 0x03 / IN 0x84).",
+  "endpoints": [
+    { "transport": "hid", "name": "ctrl", "vid": "0x0B05", "pid": "0x1C7B", "usage_page": "0xFF06", "usage": 1, "interface": 0, "serial": "A247392SS000000", "product": "TUF GAMING LC III LCD" },
+    { "transport": "hid", "name": "data", "vid": "0x0B05", "pid": "0x1C7B", "usage_page": "0xFF07", "usage": 1, "interface": 1, "serial": "A247392SS000000", "product": "TUF GAMING LC III LCD" }
+  ]
+}

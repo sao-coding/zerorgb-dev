@@ -1,0 +1,20 @@
+{
+  "description": "Real ASUS board captured read-only: 0b05:19AF, HID interface 2, usage page 0xFF72, usage 0xA1. Firmware AULA3-AR32-0309, 3 ARGB headers, no fixed zone.",
+  "endpoints": [
+    {
+      "transport": "hid",
+      "name": "aura",
+      "vid": "0x0B05",
+      "pid": "0x19AF",
+      "usage_page": "0xFF72",
+      "usage": "0xA1",
+      "interface": 2,
+      "serial": "9876543210",
+      "product": "AURA LED Controller",
+      "responses": [
+        { "on": "write", "prefix": "ec82", "reply": "ec0241554c41332d415233322d30333039000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" },
+        { "on": "write", "prefix": "ecb0", "reply": "ec3000001e9f03010000783c00010000783c00010000783c0000000000000000030301f40000000000000000000000000000000000000000000000000000000000" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "description": "The device never answers: the plugin must not fail, and must not poll.",
+  "endpoints": [
+    {
+      "transport": "usb",
+      "name": "main",
+      "vid": "0x1cbe",
+      "pid": "0xa088",
+      "serial": "6640972664a28700",
+      "product": "8.8\" Universal Screen-1.5",
+      "port_chain": [
+        14,
+        3,
+        2
+      ],
+      "driver": "WINUSB",
+      "interfaces": [
+        {
+          "number": 0,
+          "class": 255,
+          "endpoints": [
+            {
+              "address": "0x01",
+              "kind": "bulk",
+              "max_packet_size": 512
+            },
+            {
+              "address": "0x81",
+              "kind": "bulk",
+              "max_packet_size": 512
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "golden": {
+    "steps": [
+      {
+        "image": "tests/data/small64.jpg",
+        "polls": 0
+      },
+      {
+        "brightness": 30
+      }
+    ]
+  }
+}

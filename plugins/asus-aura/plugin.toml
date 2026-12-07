@@ -1,0 +1,39 @@
+id = "community.asus-aura"
+name = "ASUS Aura (USB mainboard lighting)"
+version = "0.1.0"
+api = "1"
+license = "MIT"
+# Implemented solely from a protocol specification written by a separate person (clean-room).
+protocol_provenance = "cleanroom-spec:docs/protocols/asus-aura-usb.md"
+entry = "main.luau"
+permissions = ["hid"]
+
+# Mainboard-class controllers. 0x19AF exposes several HID interfaces; Aura lives on usage
+# page 0xFF72 (interface 2 on the reference board).
+[[match]]
+vid = 0x0B05
+pid = 0x19AF
+usage_page = 0xFF72
+
+# Other mainboard-class PIDs of the spec (matched on VID/PID only; probe() rejects interfaces
+# that do not answer the Aura queries). Not verified on hardware.
+[[match]]
+vid = 0x0B05
+pid = 0x18F3
+
+[[match]]
+vid = 0x0B05
+pid = 0x1939
+
+[[match]]
+vid = 0x0B05
+pid = 0x1AA6
+
+[[match]]
+vid = 0x0B05
+pid = 0x1BED
+
+# ROG Strix LC III pump head: the spec says it speaks the mainboard protocol unchanged.
+[[match]]
+vid = 0x0B05
+pid = 0x1B29

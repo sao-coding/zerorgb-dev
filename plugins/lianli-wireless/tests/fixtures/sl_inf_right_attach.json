@@ -1,0 +1,152 @@
+{
+  "description": "SL-INF group reporting fan_num >= 10 (right attach): fan blocks are reversed on the wire; the device sits on RF channel 12, so frames use it instead of the master channel.",
+  "endpoints": [
+    {
+      "transport": "usb",
+      "name": "tx",
+      "vid": "0x0416",
+      "pid": "0x8040",
+      "serial": "SLV3TX_V1.6",
+      "product": "SLV3TX_V1.6",
+      "port_chain": [
+        14,
+        7,
+        3
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "11",
+          "reply_ep": "0x81",
+          "reply": "11 e8c4b2a09f10 0000ffff 0105"
+        }
+      ]
+    },
+    {
+      "transport": "usb",
+      "name": "rx",
+      "vid": "0x0416",
+      "pid": "0x8041",
+      "serial": "SLV3RX_V1.6",
+      "product": "SLV3RX_V1.6",
+      "port_chain": [
+        14,
+        7,
+        2
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "1001",
+          "reply_ep": "0x81",
+          "reply": "100100000f0e0d0c0b0ae8c4b2a09f100c0300000000000d00000001242424000384038e0389000099999900051c"
+        }
+      ]
+    }
+  ],
+  "golden": {
+    "capture": [
+      "desc",
+      "rf:10",
+      "rf:20"
+    ],
+    "dedupe": [
+      "rf:10"
+    ],
+    "expect": [
+      {
+        "descriptor": true
+      },
+      {
+        "pwm": {
+          "mac": "0f0e0d0c0b0a",
+          "percent": 60
+        }
+      },
+      {
+        "rgb": {
+          "mac": "0f0e0d0c0b0a",
+          "zones": [
+            {
+              "static": [
+                255,
+                0,
+                0
+              ]
+            },
+            {
+              "static": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "static": [
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "rgb": {
+          "mac": "0f0e0d0c0b0a",
+          "zones": [
+            {
+              "static": [
+                255,
+                0,
+                0
+              ]
+            },
+            {
+              "static": [
+                0,
+                255,
+                0
+              ]
+            },
+            {
+              "static": [
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "rgb": {
+          "mac": "0f0e0d0c0b0a",
+          "zones": [
+            {
+              "static": [
+                255,
+                0,
+                0
+              ]
+            },
+            {
+              "static": [
+                0,
+                255,
+                0
+              ]
+            },
+            {
+              "static": [
+                0,
+                0,
+                255
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

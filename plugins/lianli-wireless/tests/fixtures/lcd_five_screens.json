@@ -1,0 +1,271 @@
+{
+  "description": "The user's layout: groups of 3 and 2 TL V2 LCD fans, five screens on two hubs. A brightness command on the fourth screen by path reaches only that USB device (video mode first: 2 discovered devices).",
+  "endpoints": [
+    {
+      "transport": "usb",
+      "name": "tx",
+      "vid": "0x0416",
+      "pid": "0x8040",
+      "serial": "SLV3TX_V1.6",
+      "product": "SLV3TX_V1.6",
+      "port_chain": [
+        14,
+        7,
+        3
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "11",
+          "reply_ep": "0x81",
+          "reply": "11 e8c4b2a09f10 0000ffff 0105"
+        }
+      ]
+    },
+    {
+      "transport": "usb",
+      "name": "rx",
+      "vid": "0x0416",
+      "pid": "0x8041",
+      "serial": "SLV3RX_V1.6",
+      "product": "SLV3RX_V1.6",
+      "port_chain": [
+        14,
+        7,
+        2
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "1001",
+          "reply_ep": "0x81",
+          "reply": "10020000b8c85d6232e1e8c4b2a09f100802000000000003000000012020200004bf04c404ba000080808000051cef10dc6232e1e8c4b2a09f10080300000000"
+        },
+        {
+          "ep": "0x01",
+          "prefix": "1001",
+          "reply_ep": "0x81",
+          "reply": "0002000000012020000004a604b00000000080800000051c"
+        }
+      ]
+    },
+    {
+      "transport": "usb",
+      "name": "lcd1",
+      "vid": "0x1cbe",
+      "pid": "0x0006",
+      "serial": "07617ad27b1712a6",
+      "product": "TL-LCD Wireless-1.4",
+      "port_chain": [
+        14,
+        3,
+        1
+      ],
+      "driver": "WINUSB",
+      "interfaces": [
+        {
+          "number": 0,
+          "class": 255,
+          "endpoints": [
+            {
+              "address": "0x01",
+              "kind": "bulk",
+              "max_packet_size": 512
+            },
+            {
+              "address": "0x81",
+              "kind": "bulk",
+              "max_packet_size": 512
+            }
+          ]
+        }
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "",
+          "reply_ep": "0x81",
+          "reply": "0a00000000000000544c2d4c43442d46572d5445535400000000000000000000"
+        }
+      ]
+    },
+    {
+      "transport": "usb",
+      "name": "lcd2",
+      "vid": "0x1cbe",
+      "pid": "0x0006",
+      "serial": "3c4d5e6f708192a3",
+      "product": "TL-LCD Wireless-1.4",
+      "port_chain": [
+        14,
+        3,
+        2
+      ],
+      "driver": "WINUSB",
+      "interfaces": [
+        {
+          "number": 0,
+          "class": 255,
+          "endpoints": [
+            {
+              "address": "0x01",
+              "kind": "bulk",
+              "max_packet_size": 512
+            },
+            {
+              "address": "0x81",
+              "kind": "bulk",
+              "max_packet_size": 512
+            }
+          ]
+        }
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "",
+          "reply_ep": "0x81",
+          "reply": "0a00000000000000544c2d4c43442d46572d5445535400000000000000000000"
+        }
+      ]
+    },
+    {
+      "transport": "usb",
+      "name": "lcd3",
+      "vid": "0x1cbe",
+      "pid": "0x0006",
+      "serial": "4d5e6f708192a3b4",
+      "product": "TL-LCD Wireless-1.4",
+      "port_chain": [
+        14,
+        3,
+        3
+      ],
+      "driver": "WINUSB",
+      "interfaces": [
+        {
+          "number": 0,
+          "class": 255,
+          "endpoints": [
+            {
+              "address": "0x01",
+              "kind": "bulk",
+              "max_packet_size": 512
+            },
+            {
+              "address": "0x81",
+              "kind": "bulk",
+              "max_packet_size": 512
+            }
+          ]
+        }
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "",
+          "reply_ep": "0x81",
+          "reply": "0a00000000000000544c2d4c43442d46572d5445535400000000000000000000"
+        }
+      ]
+    },
+    {
+      "transport": "usb",
+      "name": "lcd4",
+      "vid": "0x1cbe",
+      "pid": "0x0006",
+      "serial": "1f2e3d4c5b6a7980",
+      "product": "TL-LCD Wireless-1.4",
+      "port_chain": [
+        14,
+        5,
+        1
+      ],
+      "driver": "WINUSB",
+      "interfaces": [
+        {
+          "number": 0,
+          "class": 255,
+          "endpoints": [
+            {
+              "address": "0x01",
+              "kind": "bulk",
+              "max_packet_size": 512
+            },
+            {
+              "address": "0x81",
+              "kind": "bulk",
+              "max_packet_size": 512
+            }
+          ]
+        }
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "",
+          "reply_ep": "0x81",
+          "reply": "0a00000000000000544c2d4c43442d46572d5445535400000000000000000000"
+        }
+      ]
+    },
+    {
+      "transport": "usb",
+      "name": "lcd5",
+      "vid": "0x1cbe",
+      "pid": "0x0006",
+      "serial": "2a3b4c5d6e7f8091",
+      "product": "TL-LCD Wireless-1.4",
+      "port_chain": [
+        14,
+        5,
+        2
+      ],
+      "driver": "WINUSB",
+      "interfaces": [
+        {
+          "number": 0,
+          "class": 255,
+          "endpoints": [
+            {
+              "address": "0x01",
+              "kind": "bulk",
+              "max_packet_size": 512
+            },
+            {
+              "address": "0x81",
+              "kind": "bulk",
+              "max_packet_size": 512
+            }
+          ]
+        }
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "",
+          "reply_ep": "0x81",
+          "reply": "0a00000000000000544c2d4c43442d46572d5445535400000000000000000000"
+        }
+      ]
+    }
+  ],
+  "golden": {
+    "capture": [
+      "video"
+    ],
+    "dedupe": [],
+    "expect": [
+      {
+        "video": true
+      }
+    ],
+    "lcd": {
+      "lcd#4": [
+        {
+          "brightness": 75
+        }
+      ]
+    }
+  }
+}

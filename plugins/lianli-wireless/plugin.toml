@@ -1,0 +1,73 @@
+id = "community.lianli-wireless"
+name = "Lian Li Wireless (TX/RX dongle, LCD fan screens)"
+version = "0.1.0"
+api = "1"
+license = "MIT"
+# Protocol knowledge ported from the MIT-licensed lian-li-linux project, see NOTICE.
+protocol_provenance = "permissive:sgtaziz/lian-li-linux@ea66cd21ab4dd95dfec556a562b9a9d4dc1a1109"
+entry = "main.luau"
+# Pure effect renderers (effects.luau) and the LCD screen packets (lcd.luau).
+modules = ["effects", "lcd"]
+permissions = ["usb"]
+# Budget of render / set_fan / read_fans / set_display_brightness, and of display (the host
+# uses max(this, 1000 ms) there). Slowest calls: a PWM command confirmed by polling the
+# receiver, an RGB loop upload of up to ~56 RF frames (both cut themselves short against this
+# budget), and the first frame to a screen: TX video mode (~20 ms) + screen init (3 writes,
+# reply waits 10 + 300 + 300 ms at worst) + one 100 KiB write and a 150 ms acknowledgement wait.
+# Keep in sync with FAST_CALL_MS in main.luau. See README, "Budgets".
+call_budget_ms = 1500
+
+# TX dongle, hardware V1 (SLV3TX_V1.6)
+[[match]]
+transport = "usb"
+vid = 0x0416
+pid = 0x8040
+interface = 0
+
+# TX dongle, hardware V2
+[[match]]
+transport = "usb"
+vid = 0x1A86
+pid = 0xE304
+interface = 0
+
+# RX dongle (V1). The receiver enumerates the bound wireless devices, so it is required.
+[[companion]]
+role = "rx"
+transport = "usb"
+vid = 0x0416
+pid = 0x8041
+interface = 0
+required = true
+
+# RX dongle (V2), alternative for the same role
+[[companion]]
+role = "rx"
+transport = "usb"
+vid = 0x1A86
+pid = 0xE305
+interface = 0
+required = true
+
+# LCD screens of wireless LCD fans: each fan screen is its own USB device. Optional (fans without
+# screens, or screens not plugged in), any number, ordered by USB path. Not tied to the TX hub:
+# the screens sit on their fan group's own USB hub.
+# UNI FAN TL V2 LCD ("TL-LCD Wireless-1.4")
+[[companion]]
+role = "lcd"
+transport = "usb"
+vid = 0x1CBE
+pid = 0x0006
+interface = 0
+required = false
+multiple = true
+
+# UNI FAN SL V3 LCD
+[[companion]]
+role = "lcd"
+transport = "usb"
+vid = 0x1CBE
+pid = 0x0005
+interface = 0
+required = false
+multiple = true

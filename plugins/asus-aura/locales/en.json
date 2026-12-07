@@ -1,0 +1,93 @@
+{
+  "_meta": {
+    "name": "English"
+  },
+  "plugin": {
+    "name": "ASUS Aura (USB mainboard lighting)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Breathing"
+    },
+    "hw:flashing": {
+      "name": "Flashing"
+    },
+    "hw:spectrum_cycle": {
+      "name": "Spectrum Cycle"
+    },
+    "hw:rainbow": {
+      "name": "Rainbow"
+    },
+    "hw:spectrum_breathing": {
+      "name": "Spectrum Breathing"
+    },
+    "hw:chase_fade": {
+      "name": "Chase Fade"
+    },
+    "hw:spectrum_chase_fade": {
+      "name": "Spectrum Chase Fade"
+    },
+    "hw:chase": {
+      "name": "Chase"
+    },
+    "hw:spectrum_chase": {
+      "name": "Spectrum Chase"
+    },
+    "hw:spectrum_wave": {
+      "name": "Spectrum Wave"
+    },
+    "hw:chase_rainbow_pulse": {
+      "name": "Chase Rainbow Pulse"
+    },
+    "hw:random_flicker": {
+      "name": "Random Flicker"
+    },
+    "hw:gentle_transition": {
+      "name": "Gentle Transition"
+    },
+    "hw:wave_propagation": {
+      "name": "Wave Propagation"
+    },
+    "hw:wave_propagation_pause": {
+      "name": "Wave Propagation (Pause)"
+    },
+    "hw:red_pulse": {
+      "name": "Red Pulse"
+    }
+  },
+  "zone": {
+    "mainboard": "Mainboard",
+    "argb0": "ARGB Header 1",
+    "argb1": "ARGB Header 2",
+    "argb2": "ARGB Header 3",
+    "argb3": "ARGB Header 4",
+    "argb4": "ARGB Header 5",
+    "argb5": "ARGB Header 6"
+  },
+  "setting": {
+    "argb0_leds": {
+      "label": "ARGB Header 1 LED count",
+      "description": "Number of LEDs plugged into ARGB header 1 (the board cannot detect it)."
+    },
+    "argb1_leds": {
+      "label": "ARGB Header 2 LED count",
+      "description": "Number of LEDs plugged into ARGB header 2 (the board cannot detect it)."
+    },
+    "argb2_leds": {
+      "label": "ARGB Header 3 LED count",
+      "description": "Number of LEDs plugged into ARGB header 3 (the board cannot detect it)."
+    },
+    "argb3_leds": {
+      "label": "ARGB Header 4 LED count",
+      "description": "Number of LEDs plugged into ARGB header 4 (the board cannot detect it)."
+    },
+    "argb4_leds": {
+      "label": "ARGB Header 5 LED count",
+      "description": "Number of LEDs plugged into ARGB header 5 (the board cannot detect it)."
+    },
+    "argb5_leds": {
+      "label": "ARGB Header 6 LED count",
+      "description": "Number of LEDs plugged into ARGB header 6 (the board cannot detect it)."
+    }
+  }
+}

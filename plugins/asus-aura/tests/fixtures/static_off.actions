@@ -1,0 +1,5 @@
+static:argb0:#ff8000
+static:argb1:#0000ff
+static:argb2:#010203
+off:argb0
+off:argb2

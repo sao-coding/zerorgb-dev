@@ -1,0 +1,57 @@
+{
+  "description": "Init at open (StopPlay, GetVer, frame rate, GetH264Block, StopClock), then two frames; the buffer level is 0.",
+  "endpoints": [
+    {
+      "transport": "usb",
+      "name": "main",
+      "vid": "0x1cbe",
+      "pid": "0xa088",
+      "serial": "6640972664a28700",
+      "product": "8.8\" Universal Screen-1.5",
+      "port_chain": [
+        14,
+        3,
+        2
+      ],
+      "driver": "WINUSB",
+      "interfaces": [
+        {
+          "number": 0,
+          "class": 255,
+          "endpoints": [
+            {
+              "address": "0x01",
+              "kind": "bulk",
+              "max_packet_size": 512
+            },
+            {
+              "address": "0x81",
+              "kind": "bulk",
+              "max_packet_size": 512
+            }
+          ]
+        }
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "",
+          "reply_ep": "0x81",
+          "reply": "00000000000000000000000000000000"
+        }
+      ]
+    }
+  ],
+  "golden": {
+    "steps": [
+      {
+        "image": "tests/data/solid480x1920.jpg",
+        "polls": 0
+      },
+      {
+        "image": "tests/data/small64.jpg",
+        "polls": 0
+      }
+    ]
+  }
+}

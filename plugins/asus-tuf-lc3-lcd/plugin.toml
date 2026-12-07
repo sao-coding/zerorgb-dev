@@ -1,0 +1,26 @@
+id = "community.asus-tuf-lc3-lcd"
+name = "ASUS TUF GAMING LC III 360 ARGB LCD (pump-head screen)"
+version = "0.1.0"
+api = "1"
+license = "MIT"
+# Implemented solely from a protocol specification written by a separate person (clean-room).
+# The spec lives in the zerorgb main repository, not in this directory.
+protocol_provenance = "cleanroom-spec:docs/protocols/asus-tuf-lc3-lcd.md"
+entry = "main.luau"
+permissions = ["hid"]
+# A frame is up to ~255 HID reports of 1 KiB; leave room for them (display() has at least 1 s anyway).
+call_budget_ms = 2000
+
+# Interface 0 (vendor usage page 0xFF06, 440-byte reports) = control channel = primary endpoint.
+[[match]]
+vid = 0x0B05
+pid = 0x1C7B
+interface = 0
+
+# Interface 1 (1024-byte output reports) = frame data channel.
+[[companion]]
+role = "data"
+vid = 0x0B05
+pid = 0x1C7B
+interface = 1
+required = true

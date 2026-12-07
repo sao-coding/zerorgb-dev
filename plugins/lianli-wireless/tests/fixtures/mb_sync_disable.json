@@ -1,0 +1,64 @@
+{
+  "description": "The device reports the motherboard-sync flag (0x40 in the status byte). An RGB request first sends the RF 0x27 'disable' command with cmd_seq 6; the scripted reply never clears the flag, so the request fails after 6 attempts and no RGB upload is sent. (plugin_run exits non-zero for this case, by design.)",
+  "endpoints": [
+    {
+      "transport": "usb",
+      "name": "tx",
+      "vid": "0x0416",
+      "pid": "0x8040",
+      "serial": "SLV3TX_V1.6",
+      "product": "SLV3TX_V1.6",
+      "port_chain": [
+        14,
+        7,
+        3
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "11",
+          "reply_ep": "0x81",
+          "reply": "11 e8c4b2a09f10 0000ffff 0105"
+        }
+      ]
+    },
+    {
+      "transport": "usb",
+      "name": "rx",
+      "vid": "0x0416",
+      "pid": "0x8041",
+      "serial": "SLV3RX_V1.6",
+      "product": "SLV3RX_V1.6",
+      "port_chain": [
+        14,
+        7,
+        2
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "1001",
+          "reply_ep": "0x81",
+          "reply": "10010000d4a1c0e5f801e8c4b2a09f100802000000000003000000012020200044d204ba04ae000080808000051c"
+        }
+      ]
+    }
+  ],
+  "golden": {
+    "capture": [
+      "rf:27",
+      "rf:20"
+    ],
+    "dedupe": [
+      "rf:27"
+    ],
+    "expect_failure": true,
+    "expect": [
+      {
+        "mb_off": {
+          "mac": "d4a1c0e5f801"
+        }
+      }
+    ]
+  }
+}

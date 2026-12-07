@@ -1,0 +1,32 @@
+id = "community.lianli-universal-screen"
+name = "Lian Li Universal Screen 8.8\""
+version = "0.2.0"
+api = "1"
+license = "MIT"
+# Protocol knowledge ported from the MIT-licensed lian-li-linux project, see NOTICE.
+protocol_provenance = "permissive:sgtaziz/lian-li-linux@ea66cd21ab4dd95dfec556a562b9a9d4dc1a1109"
+entry = "main.luau"
+modules = ["led"]
+permissions = ["usb"]
+# A frame is one bulk write of up to 500 KiB plus an acknowledgement read, optionally followed
+# by a few buffer-level polls (50 ms apart). Keep in sync with the timeouts in main.luau.
+call_budget_ms = 2000
+
+# One device per screen: the 480x1920 LCD ("8.8\" Universal Screen", WinUSB interface 0) is the
+# primary endpoint ...
+[[match]]
+transport = "usb"
+vid = 0x1CBE
+pid = 0xA088
+interface = 0
+
+# ... and the LED ring around it is a separate USB MCU ("8.8\" LED-1.0") behind the screen's own
+# hub, so it is only taken from the LCD's hub. Without it the device is just the LCD.
+[[companion]]
+role = "led"
+transport = "usb"
+vid = 0x0416
+pid = 0x8050
+interface = 0
+required = false
+same_hub = true

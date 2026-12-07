@@ -1,0 +1,12 @@
+[package]
+name = "zerorgb-nvapi-i2c"
+description = "Safe wrapper over NVIDIA NvAPI GPU I2C (NvAPI_I2CReadEx/WriteEx) with SMBus-style helpers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+libloading.workspace = true

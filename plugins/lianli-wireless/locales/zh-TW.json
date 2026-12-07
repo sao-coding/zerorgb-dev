@@ -1,0 +1,64 @@
+{
+  "_meta": {
+    "name": "繁體中文"
+  },
+  "plugin": {
+    "name": "聯力無線（TX/RX 接收器、LCD 風扇螢幕）"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "彩虹"
+    },
+    "hw:rainbow_morph": {
+      "name": "漸變彩虹"
+    },
+    "hw:static": {
+      "name": "單色"
+    },
+    "hw:breathing": {
+      "name": "呼吸"
+    },
+    "hw:meteor": {
+      "name": "流星"
+    },
+    "hw:runway": {
+      "name": "跑道"
+    },
+    "hw:twinkle": {
+      "name": "星空"
+    },
+    "hw:color_cycle": {
+      "name": "顏色循環"
+    },
+    "hw:cover_cycle": {
+      "name": "覆蓋循環"
+    },
+    "hw:wave": {
+      "name": "波浪"
+    },
+    "hw:meteor_shower": {
+      "name": "流星雨"
+    },
+    "hw:disco": {
+      "name": "迪斯可"
+    },
+    "hw:blow_up": {
+      "name": "爆破"
+    },
+    "hw:heartbeat": {
+      "name": "心跳"
+    },
+    "hw:warning": {
+      "name": "警示"
+    },
+    "hw:ocean": {
+      "name": "海洋"
+    },
+    "hw:ripple": {
+      "name": "漣漪"
+    },
+    "hw:echo": {
+      "name": "迴音"
+    }
+  }
+}

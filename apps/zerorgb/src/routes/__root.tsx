@@ -1,0 +1,38 @@
+import { Outlet, createRootRoute } from "@tanstack/react-router";
+import { ThemeProvider } from "next-themes";
+import { TriangleAlert } from "lucide-react";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { Toaster } from "@/components/ui/toast";
+import { AppSidebar } from "@/components/layout/app-sidebar";
+import { useTranslation } from "react-i18next";
+import { useAppStore } from "@/store/app-store";
+
+export const Route = createRootRoute({ component: RootLayout });
+
+function RootLayout() {
+  const { t } = useTranslation();
+  const startupError = useAppStore((s) => s.startupError);
+  return (
+    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
+      <TooltipProvider>
+        <SidebarProvider>
+          <AppSidebar />
+          <SidebarInset className="min-w-0">
+            {startupError && (
+              <div role="alert" className="flex gap-2 border-b border-destructive bg-destructive/10 px-4 py-3 text-sm">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" />
+                <div className="min-w-0">
+                  <p className="font-medium">{t("startup.failed")}</p>
+                  <p className="font-mono text-xs break-all text-muted-foreground">{startupError}</p>
+                </div>
+              </div>
+            )}
+            <Outlet />
+          </SidebarInset>
+        </SidebarProvider>
+        <Toaster />
+      </TooltipProvider>
+    </ThemeProvider>
+  );
+}

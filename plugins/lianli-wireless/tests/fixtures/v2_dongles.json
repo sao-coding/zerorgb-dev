@@ -1,0 +1,78 @@
+{
+  "description": "V2 hardware ids (1a86:e304 TX, 1a86:e305 RX) with one 2-fan SL V3 group; full-speed command.",
+  "endpoints": [
+    {
+      "transport": "usb",
+      "name": "tx",
+      "vid": "0x1a86",
+      "pid": "0xe304",
+      "serial": "SLV3TX_V1.6",
+      "product": "SLV3TX_V1.6",
+      "port_chain": [
+        14,
+        7,
+        3
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "11",
+          "reply_ep": "0x81",
+          "reply": "11 e8c4b2a09f10 0000ffff 0105"
+        }
+      ]
+    },
+    {
+      "transport": "usb",
+      "name": "rx",
+      "vid": "0x1a86",
+      "pid": "0xe305",
+      "serial": "SLV3RX_V1.6",
+      "product": "SLV3RX_V1.6",
+      "port_chain": [
+        14,
+        7,
+        2
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "1001",
+          "reply_ep": "0x81",
+          "reply": "100100001b2c3d4e5f60e8c4b2a09f100802000000000002000000011414000005dc05c800000000ffff0000051c"
+        }
+      ]
+    }
+  ],
+  "golden": {
+    "capture": [
+      "getmac",
+      "desc",
+      "rf:10",
+      "rpm"
+    ],
+    "dedupe": [
+      "getmac",
+      "rf:10"
+    ],
+    "expect": [
+      {
+        "getmac": true
+      },
+      {
+        "descriptor": true
+      },
+      {
+        "pwm": {
+          "mac": "1b2c3d4e5f60",
+          "percent": 100
+        }
+      },
+      {
+        "rpm": {
+          "g-1b2c3d4e5f60": 1490
+        }
+      }
+    ]
+  }
+}

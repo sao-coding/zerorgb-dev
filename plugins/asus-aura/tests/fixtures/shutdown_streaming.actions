@@ -1,0 +1,5 @@
+static:argb0:#00ff00
+render:argb0:#112233
+render:argb1:#445566
+effect:argb2:hw:rainbow
+shutdown

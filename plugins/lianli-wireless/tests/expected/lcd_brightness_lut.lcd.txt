@@ -1,0 +1,12 @@
+lcd step=init enc=winusb cmd=0x80 len=512 params=
+lcd step=init enc=legacy cmd=0x0f len=512 params=78
+lcd step=init enc=legacy cmd=0x0a len=512 params=
+lcd step=brightness enc=legacy cmd=0x0e len=512 params=00
+lcd step=brightness enc=legacy cmd=0x0e len=512 params=0a
+lcd step=brightness enc=legacy cmd=0x0e len=512 params=14
+lcd step=brightness enc=legacy cmd=0x0e len=512 params=1e
+lcd step=brightness enc=legacy cmd=0x0e len=512 params=23
+lcd step=brightness enc=legacy cmd=0x0e len=512 params=28
+lcd step=brightness enc=legacy cmd=0x0e len=512 params=64
+lcd step=brightness enc=legacy cmd=0x0e len=512 params=04
+lcd step=brightness enc=legacy cmd=0x0e len=512 params=4c

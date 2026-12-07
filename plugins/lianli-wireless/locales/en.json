@@ -1,0 +1,64 @@
+{
+  "_meta": {
+    "name": "English"
+  },
+  "plugin": {
+    "name": "Lian Li Wireless (TX/RX dongle, LCD fan screens)"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "Rainbow"
+    },
+    "hw:rainbow_morph": {
+      "name": "Rainbow Morph"
+    },
+    "hw:static": {
+      "name": "Static"
+    },
+    "hw:breathing": {
+      "name": "Breathing"
+    },
+    "hw:meteor": {
+      "name": "Meteor"
+    },
+    "hw:runway": {
+      "name": "Runway"
+    },
+    "hw:twinkle": {
+      "name": "Twinkle"
+    },
+    "hw:color_cycle": {
+      "name": "Color Cycle"
+    },
+    "hw:cover_cycle": {
+      "name": "Cover Cycle"
+    },
+    "hw:wave": {
+      "name": "Wave"
+    },
+    "hw:meteor_shower": {
+      "name": "Meteor Shower"
+    },
+    "hw:disco": {
+      "name": "Disco"
+    },
+    "hw:blow_up": {
+      "name": "Blow Up"
+    },
+    "hw:heartbeat": {
+      "name": "Heartbeat"
+    },
+    "hw:warning": {
+      "name": "Warning"
+    },
+    "hw:ocean": {
+      "name": "Ocean"
+    },
+    "hw:ripple": {
+      "name": "Ripple"
+    },
+    "hw:echo": {
+      "name": "Echo"
+    }
+  }
+}

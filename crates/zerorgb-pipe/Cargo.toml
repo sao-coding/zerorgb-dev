@@ -1,0 +1,16 @@
+[package]
+name = "zerorgb-pipe"
+description = "Named-pipe adapter (server + client) for the zerorgb control plane"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+zerorgb-api.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+zerorgb-core.workspace = true
+parking_lot.workspace = true

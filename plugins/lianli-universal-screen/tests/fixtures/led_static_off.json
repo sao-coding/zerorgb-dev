@@ -1,0 +1,98 @@
+{
+  "description": "Static colour, off and another static colour: three full 60-LED frames (3 packets each).",
+  "endpoints": [
+    {
+      "transport": "usb",
+      "name": "main",
+      "vid": "0x1cbe",
+      "pid": "0xa088",
+      "serial": "6640972664a28700",
+      "product": "8.8\" Universal Screen-1.5",
+      "port_chain": [
+        14,
+        3,
+        2
+      ],
+      "driver": "WINUSB",
+      "interfaces": [
+        {
+          "number": 0,
+          "class": 255,
+          "endpoints": [
+            {
+              "address": "0x01",
+              "kind": "bulk",
+              "max_packet_size": 512
+            },
+            {
+              "address": "0x81",
+              "kind": "bulk",
+              "max_packet_size": 512
+            }
+          ]
+        }
+      ],
+      "responses": [
+        {
+          "ep": "0x01",
+          "prefix": "",
+          "reply_ep": "0x81",
+          "reply": "00000000000000000000000000000000"
+        }
+      ]
+    },
+    {
+      "transport": "usb",
+      "name": "led",
+      "vid": "0x0416",
+      "pid": "0x8050",
+      "serial": "LED-1.0-TEST",
+      "product": "8.8\" LED-1.0",
+      "port_chain": [
+        14,
+        3,
+        3
+      ],
+      "driver": "WINUSB",
+      "interfaces": [
+        {
+          "number": 0,
+          "class": 255,
+          "endpoints": [
+            {
+              "address": "0x01",
+              "kind": "bulk",
+              "max_packet_size": 64
+            },
+            {
+              "address": "0x81",
+              "kind": "bulk",
+              "max_packet_size": 64
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "golden": {
+    "steps": [
+      {
+        "static": [
+          255,
+          128,
+          0
+        ]
+      },
+      {
+        "off": true
+      },
+      {
+        "static": [
+          0,
+          0,
+          255
+        ]
+      }
+    ]
+  }
+}

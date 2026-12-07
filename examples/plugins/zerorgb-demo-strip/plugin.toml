@@ -1,0 +1,14 @@
+id = "example.virtual-strip"
+name = "zerorgb demo strip"
+version = "0.1.0"
+api = "1"
+license = "MIT"
+protocol_provenance = "own"
+entry = "main.luau"
+permissions = ["hid"]
+
+# pid.codes test VID/PID, served by `VirtualBackend::with_demo_device()`.
+[[match]]
+vid = 0x1209
+pid = 0x0001
+usage_page = 0xFF00

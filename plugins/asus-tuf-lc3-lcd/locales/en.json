@@ -1,0 +1,66 @@
+{
+  "_meta": {
+    "name": "English"
+  },
+  "plugin": {
+    "name": "ASUS TUF GAMING LC III 360 ARGB LCD (pump-head screen)"
+  },
+  "device": {
+    "TUF GAMING LC III 360 ARGB LCD": "TUF GAMING LC III 360 ARGB LCD"
+  },
+  "display": {
+    "lcd": "LCD"
+  },
+  "setting": {
+    "screen_type": {
+      "label": "Screen type value",
+      "description": "Argument of the screen-type command that selects 'show uploaded image'. The spec is inconsistent: 1 (final code) or 2 (vendor analysis).",
+      "option": {
+        "1": "1 (final code path)",
+        "2": "2 (vendor analysis)"
+      }
+    },
+    "screen_type_timing": {
+      "label": "Screen type command timing",
+      "description": "Send the screen-type command before the frame data (default), after it, both, or never.",
+      "option": {
+        "before": "Before the frame",
+        "after": "After the frame",
+        "both": "Before and after",
+        "never": "Never"
+      }
+    },
+    "power_on_value": {
+      "label": "Power-on argument",
+      "description": "Argument of the display-power command that turns the panel on. The spec's code uses 0 (on) / 1 (off); one probe sequence used 1 as on.",
+      "option": {
+        "0": "0 = on, 1 = off",
+        "1": "1 = on, 0 = off"
+      }
+    },
+    "resend_controls_each_frame": {
+      "label": "Resend control commands with every frame",
+      "description": "On: power, brightness and screen type precede every frame (the reference behaviour; makes animations flicker on hardware). Off (default, verified 2026-12-06): only before the first frame after start."
+    },
+    "brightness_scale": {
+      "label": "Brightness scale",
+      "description": "How 0-100 % is sent. 'Percent': value 0..100 as is (spec default 100). 'Byte': 0..255 (the spec's assumed range).",
+      "option": {
+        "percent": "0..100",
+        "byte": "0..255"
+      }
+    },
+    "brightness_zero_powers_off": {
+      "label": "Brightness 0 also powers the panel off",
+      "description": "When the host sets brightness 0 (screen 'off'), also send the power-off command. Off by default (polarity of the power command is uncertain)."
+    },
+    "control_delay_ms": {
+      "label": "Delay after each control command (ms)",
+      "description": "The spec does not establish whether delays are needed (its tools used 50-120 ms, production code none)."
+    },
+    "keepalive_ms": {
+      "label": "Re-send the frame every N ms (0 = off)",
+      "description": "Whether the panel needs refreshing is unknown. 0 disables; otherwise 100..60000 (the spec's helper used 1000)."
+    }
+  }
+}

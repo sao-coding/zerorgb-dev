@@ -1,0 +1,9 @@
+lcd#1 step=init enc=winusb cmd=0x80 len=512 params=
+lcd#1 step=init enc=legacy cmd=0x0f len=512 params=78
+lcd#1 step=init enc=legacy cmd=0x0a len=512 params=
+lcd#1 step=image enc=legacy cmd=0x65 len=102400 params=00003e21 payload_len=15905 payload_crc32=cb4a3fba
+lcd#2 step=init enc=winusb cmd=0x80 len=512 params=
+lcd#2 step=init enc=legacy cmd=0x0f len=512 params=78
+lcd#2 step=init enc=legacy cmd=0x0a len=512 params=
+lcd#2 step=brightness enc=legacy cmd=0x0e len=512 params=16
+lcd#2 step=image enc=legacy cmd=0x65 len=102400 params=00000304 payload_len=772 payload_crc32=c8d98200

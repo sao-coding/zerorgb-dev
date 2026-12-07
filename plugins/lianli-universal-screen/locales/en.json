@@ -1,0 +1,14 @@
+{
+  "_meta": {
+    "name": "English"
+  },
+  "plugin": {
+    "name": "Lian Li Universal Screen 8.8\""
+  },
+  "zone": {
+    "ring": "LED ring"
+  },
+  "display": {
+    "lcd": "LCD"
+  }
+}

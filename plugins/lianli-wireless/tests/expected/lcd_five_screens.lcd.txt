@@ -1,0 +1,4 @@
+lcd#4 step=init enc=winusb cmd=0x80 len=512 params=
+lcd#4 step=init enc=legacy cmd=0x0f len=512 params=78
+lcd#4 step=init enc=legacy cmd=0x0a len=512 params=
+lcd#4 step=brightness enc=legacy cmd=0x0e len=512 params=28

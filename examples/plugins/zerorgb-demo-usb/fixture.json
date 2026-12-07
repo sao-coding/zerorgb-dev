@@ -1,0 +1,23 @@
+{
+  "endpoints": [
+    {
+      "transport": "usb",
+      "name": "tx",
+      "vid": "0x1209",
+      "pid": "0x0002",
+      "serial": "DEMO-TX",
+      "port_chain": [1, 4, 2]
+    },
+    {
+      "transport": "usb",
+      "name": "rx",
+      "vid": "0x1209",
+      "pid": "0x0003",
+      "port_chain": [1, 4, 3],
+      "responses": [
+        { "ep": "0x01", "prefix": "a0", "reply_ep": "0x81", "reply": "a001" },
+        { "ep": "0x01", "prefix": "e0", "reply_ep": "0x81", "reply": "e004b0" }
+      ]
+    }
+  ]
+}
