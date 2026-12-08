@@ -13,8 +13,8 @@
 | RAM 風險 | DDR5 有實際的 **SPD 損毀／暖開機無法 POST** 案例（OpenRGB meta-issue #4934）。RAM 功能必須是**預設關閉、獨立行程、白名單式**的實驗功能。 |
 | 防作弊 | WinRing0／InpOut 會被 Vanguard 擋下（⚠️ 社群回報）；PawnIO 目前已知被 **FACEIT** 封鎖（簽章憑證問題），Vanguard/EAC 狀況 ❓。 |
 | Lian Li | `sgtaziz/lian-li-linux` 是 **MIT + Rust**，協定涵蓋 UNI HUB SL/AL/INF/V2、TL、TL LCD、0x1CBE 系列 LCD（DES-CBC 標頭 + JPEG/H.264）。可**直接 fork/重用**（保留授權聲明），移植主要工作是傳輸層換成 Windows 版本。 |
-| ASUS | 主機板 Aura USB（VID `0x0B05`）協定公開資訊多，但**主要來源是 GPL 的 OpenRGB**，需走 clean-room 流程。 |
-| 授權 | 核心採 `MIT OR Apache-2.0` 可行；**禁止**從 OpenRGB 複製或逐行翻譯程式碼（包括用 AI 「翻譯」）。協定事實可用，但需留下來源紀錄。 |
+| ASUS | 主機板 Aura USB（VID `0x0B05`）協定公開資訊多，但**主要來源是 GPL 的 OpenRGB**，授權上可依 §2.3 直接移植，專案既有外掛則採較保守的 clean-room 流程。 |
+| 授權 | 核心採 **`AGPL-3.0-or-later`**（2026-12-06 起，與 README 一致）。OpenRGB 為 GPL-2.0-or-later，可依 §2.3 直接移植（保留版權聲明、記錄來源 commit）；**GPL-2.0-only 的檔案不可複製**。 |
 | 外掛 | 建議 **「宣告式描述檔 + Luau（mlua）腳本」** 兩層，主機（host）API 以語言無關的方式定義，日後再加 WASM 後端。效果渲染與 LCD 編碼**留在 Rust 原生程式**，外掛只負責「顏色緩衝 → 封包」。 |
 | 維護邊界 | 核心只做**通用功能**（能力模型、通用燈效、風扇曲線與 failsafe、傳輸層、外掛執行環境、UI）。**廠商相關的燈光／風扇控制全部是外掛**，放在作者自己的 repo 維護；核心只提供一份上架用的索引清單（§3.1.1）。 |
 | Tauri | ✅ 本機實測：`destroy()` 最後一個視窗後，6 個 WebView2 子行程全部結束，行程樹從 **約 230 MB 降到 5.3 MB**，三輪開關無累積；`hide()` 則完全不釋放。MVP 用**單一行程 + destroy** 就夠了，引擎放在不依賴 Tauri 的 crate，保留日後拆成 daemon 的空間（§3.2）。 |
@@ -45,7 +45,7 @@
 | GPU I2C（NVAPI / AMD ADL） | 使用者模式 API | ✅ 顯示卡燈效不需 kernel driver（OpenRGB 有 `i2c_smbus_nvapi` / `i2c_smbus_amdadl`）。與 RAM 無關，但值得放進路線圖。 |
 | Windows Dynamic Lighting（HID LampArray） | 系統 API | ✅ 只支援符合 HID LampArray 標準的裝置，RAM 通常不適用。可作為**未來與 Windows 共存**的介面（見 Task 4）。 |
 
-**PawnIO 授權**（✅ 已讀 README）：driver 為 GPL-2.0-or-later，**附例外條款**：只透過 IOCTL 介面溝通的獨立程式不受 GPL 傳染 → zerorgb 以 MIT/Apache 授權透過 `PawnIOLib` / IOCTL 呼叫是允許的。模組（`PawnIO.Modules`）為 LGPL-2.1，且必須由 namazso 簽章才能載入 → **zerorgb 無法自行新增 SMBus 控制器支援，必須上游化**。
+**PawnIO 授權**（✅ 已讀 README）：driver 為 GPL-2.0-or-later，**附例外條款**：只透過 IOCTL 介面溝通的獨立程式不受 GPL 傳染 → zerorgb（AGPL-3.0-or-later）透過 `PawnIOLib` / IOCTL 呼叫是允許的。模組（`PawnIO.Modules`）為 LGPL-2.1，且必須由 namazso 簽章才能載入 → **zerorgb 無法自行新增 SMBus 控制器支援，必須上游化**。
 
 **結論**：zerorgb 的 RAM 支援 = 依賴使用者自行安裝的 PawnIO + 官方簽章模組。自寫 kernel driver 需 EV 憑證、Microsoft attestation signing，且驅動漏洞將成為專案責任，**強烈不建議**。
 
@@ -144,19 +144,21 @@ zerorgbd（一般使用者權限）  ──named pipe──▶  zerorgb-smbus-he
 
 **法律邊界（非法律意見，正式發布前建議諮詢律師）**
 - 協定的**事實**（VID/PID、命令碼、封包欄位意義、時序要求）一般不受著作權保護（idea/expression 二分）。
-- 受保護的是**表達**：原始碼、註解、具創作性的程式結構。從 GPL 程式碼**逐行翻譯成 Rust**（無論人工或 AI）極可能構成衍生著作 → 會讓該部分必須以 GPL 發布。
+- 受保護的是**表達**：原始碼、註解、具創作性的程式結構。從 GPL 程式碼**逐行翻譯成 Rust**（無論人工或 AI）構成衍生著作。zerorgb 為 AGPL-3.0-or-later，因此 GPL-2.0-or-later 來源可以這樣移植，但該部分在整體中必須以 AGPL 發布，並保留原作者版權聲明；GPL-2.0-only 來源與 AGPL 不相容，不可移植。
 - clean-room 不是法律上的唯一要求，但它是**最容易舉證的方式**。專利問題另計（clean-room 無法防禦專利）。
 - 原廠軟體 EULA 可能禁止逆向工程；歐盟軟體指令與美國 DMCA §1201(f) 對「為互通性而逆向」有例外，但各法域不同。Lian Li LCD 的 DES 標頭屬協定混淆而非內容保護，風險較低，仍建議在文件中定位為「互通性用途」。
 
 **建議作業流程**
-1. 核心授權採 Rust 慣例 **`MIT OR Apache-2.0`**（Apache-2.0 帶專利授權條款）。
+1. 核心授權為 **`AGPL-3.0-or-later`**（見 README）。
 2. 協定來源分級（每個 driver/外掛的 manifest 必填 `protocol_provenance`）：
    - `own-capture`：自行以 USBPcap 抓包整理（最佳）
-   - `permissive:<repo>@<commit>`：來自 MIT/Apache 專案，保留 NOTICE
-   - `cleanroom-spec:<doc>`：由「閱讀者」根據 GPL 原始碼撰寫中立的協定文件（`docs/protocols/*.md`，不含程式碼），再由**未讀過 GPL 原始碼的人**實作
-3. **AI 輔助開發規則**：讀過 GPL 程式碼的 AI session 只能產出協定文件，**不能產出實作程式碼**；實作 session 只餵協定文件。
-4. 社群外掛可自選授權（包含 GPL）。核心以 MIT/Apache 發布不受影響；但 zerorgb 官方若**打包發行** GPL 外掛，需遵守該外掛的 GPL 義務（提供原始碼）。外掛放在作者自己的 repo、與核心分開發佈，授權由各外掛自行決定（§3.1.1）。
-5. 採用 DCO（`Signed-off-by`）記錄貢獻者聲明。
+   - `permissive:<repo>@<commit>`：來自 MIT/Apache 等寬鬆授權專案，保留 NOTICE
+   - `gpl:<repo>@<commit>`：來自 GPL-2.0-or-later 專案，直接移植，保留原版權聲明並記錄 commit
+   - `cleanroom-spec:<doc>`：由「閱讀者」根據 GPL 原始碼撰寫中立的協定文件（`docs/protocols/*.md`，不含程式碼），再由**未讀過 GPL 原始碼的人**實作。GPL-2.0-only 來源必須走此流程；GPL-2.0-or-later 來源可選用（專案既有外掛採用此流程，屬保守做法）。
+3. **逐檔檢查授權**：OpenRGB 原始碼標頭並不一致（多數 `GPL-2.0-or-later`，少數 `GPL-2.0-only`）。移植前必須檢查該檔案的 SPDX 標頭，不能以整個 repo 的授權代替。
+4. **AI 輔助開發規則（僅適用 clean-room 路線）**：讀過 GPL 程式碼的 AI session 只能產出協定文件，**不能產出實作程式碼**；實作 session 只餵協定文件。
+5. 社群外掛可自選授權。外掛與核心分開發佈，授權由各外掛自行決定（§3.1.1）；但 zerorgb 官方若**打包發行**某外掛，需遵守該外掛的授權義務（例如 GPL 要求提供原始碼）。
+6. 採用 DCO（`Signed-off-by`）記錄貢獻者聲明。
 
 ---
 
@@ -185,8 +187,8 @@ wasmtime 2.71 ms · wasmi 7.04 · mlua/Luau 11.82 · roto 12.04 · mlua/Lua5.5 1
 
 **建議**
 1. **兩層外掛**：
-   - L0 宣告式描述檔：VID/PID/usage page、LED 佈局/zone、能力宣告、設定 schema、簡單封包模板。
-   - L1 **Luau 腳本**：處理握手、校驗碼、狀態機、風扇參數讀寫。
+   - L0 宣告式描述檔（`plugin.toml`）：`id`、`api`、`entry`、`permissions`、`protocol_provenance`，以及 `[[match]]`（VID/PID/usage page/interface）與 `[[companion]]`。LED 數量、zone、能力與設定 schema **不在 toml 內**，而是由 `probe()` 回傳。
+   - L1 **Luau 腳本**（預設入口 `main.luau`，可用 `entry` 改）：`probe()` 回傳 zone、能力與設定；`init()`、`render()`；處理握手、校驗碼、狀態機、風扇參數讀寫。
 2. **Host API 語言無關**：以 IDL（可直接採 WIT 語法）定義 `device-handle`（`hid_write`、`hid_feature`、`bulk_write`、`read`、`sleep`）、`capabilities`、`settings`。Luau 與未來的 WASM 實作同一組 trait，日後加 WASM 後端不需改 host。**核心不內建任何裝置 driver**，治理方式見 §3.1.1。
    - 因為所有裝置都靠外掛，host 必須提供足夠的標準函式庫，複雜協定才寫得出來：`crc16/crc32`、`des/aes`（Lian Li LCD 標頭）、bytes 打包、分塊傳送、JPEG/H.264 編碼 handle、計時器。
 3. **能力式權限**：外掛只拿得到符合其宣告 VID/PID 的裝置 handle；不開放檔案、網路、行程；**社群外掛不得存取 SMBus**。
@@ -238,7 +240,7 @@ wasmtime 2.71 ms · wasmi 7.04 · mlua/Luau 11.82 · roto 12.04 · mlua/Lua5.5 1
 **你唯一要長期負責的：host API 的穩定性**
 - 外掛在設定檔宣告 `api = "1"`。
 - 核心同時支援目前版與前一版，破壞性變更要附遷移說明。
-- 提供外掛範本、文件、AI 撰寫用的提示，以及**封包重播測試工具**（USBPcap 錄的流量 → golden test），讓外掛作者自己跑 CI。
+- 提供外掛範本、文件、AI 撰寫用的提示，以及**封包重播測試工具**（USBPcap 錄的流量 → golden test），讓外掛作者自己跑 CI。現有 golden 測試的格式為 `tests/fixtures/NAME.json`（裝置回覆）＋ `NAME.actions`（動作序列）＋可選的 `NAME.settings`，比對 `tests/expected/NAME.txt`（IO 紀錄），範例見 `plugins/asus-aura/tests/README.md`。
 
 **權限分級**（寫在外掛設定檔，安裝時向使用者顯示）
 - `hid`、`usb-bulk`：安裝時提示即可。
@@ -247,7 +249,7 @@ wasmtime 2.71 ms · wasmi 7.04 · mlua/Luau 11.82 · roto 12.04 · mlua/Lua5.5 1
 **起步**
 API 沒有真實外掛很難設計對，所以初期你仍需要寫 1–2 個外掛來驗證 API（建議 Lian Li UNI HUB 與 ASUS Aura USB）。但它們從第一天起就放在**獨立的 repo**，跟其他人的外掛地位一樣，之後可以轉移給社群維護者。`lian-li-linux`（MIT）的協定改寫成 Luau 外掛時，要保留原作者的授權聲明。
 
-**授權**：外掛由作者自行選擇授權，與核心分開發佈。核心維持 `MIT OR Apache-2.0`，不受外掛授權影響（§2.3）。
+**授權**：外掛由作者自行選擇授權，與核心分開發佈。核心為 `AGPL-3.0-or-later`，外掛自選的授權不影響核心（§2.3）。
 
 ### 3.1.2 LCD 螢幕：內容在核心，傳輸在外掛
 
@@ -397,7 +399,7 @@ zerorgb/
 │  ├─ zerorgb             # Tauri v2 app（src-tauri：系統列 + 引擎 host，一般權限）+ ui/（React + TS + Tailwind + shadcn）
 │  │                      # 關窗 destroy，背景約 5 MB；日後可拆出 zerorgbd 獨立 daemon
 │  ├─ zerorgb-smbus-helper# opt-in、需管理員、PawnIO（RAM、CPU 溫度）
-│  └─ zerorgb-cli         # 使用者 CLI（經 named pipe 控制）+ 除錯子指令（probe、抓包錄製/重播）
+│  └─ zerorgb-cli         # 使用者 CLI，binary 名為 `zerorgb`（經 named pipe 控制執行中的主程式）；抓包／除錯工具尚未實作，見 §5.2
 ├─ examples/plugins/      # 外掛範本與 API 示範（廠商外掛都在作者各自的 repo）
 └─ docs/protocols/        # clean-room 協定文件（含來源紀錄）
 ```
@@ -424,7 +426,7 @@ zerorgb/
 6. **散熱安全**：風扇/幫浦控制錯誤可能損壞硬體。failsafe 必須在 host，並有單元測試。
 7. **媒體管線**：FFmpeg 的 LGPL/GPL 授權與 Windows 建置體積；建議 JPEG 純 Rust、H.264 用系統 Media Foundation。
 8. **發佈**：未簽章的 exe 會觸發 SmartScreen；自啟動、單一實例、更新機制。
-9. **授權衛生**：GPL 來源的協定必須走 clean-room，越早建立流程越好。
+9. **授權衛生**：GPL-2.0-only 來源必須走 clean-room；GPL-2.0-or-later 來源可直接移植但需逐檔記錄來源與授權，越早建立此流程越好。
 10. **多入口的狀態衝突**：UI、CLI、HA、OpenRGB client 同時下命令時，若沒有優先層與單一狀態來源，就會出現燈效互相覆蓋、UI 顯示和實際狀態不一致。要在控制平面一開始就設計好（§5.1）。
 11. **對外開放 API 的安全性**：風扇／幫浦控制開放到區域網路，等於讓網路上的請求能影響硬體散熱。預設只綁 localhost，並以 token 權限範圍和 host 端安全下限把關。
 
@@ -453,18 +455,18 @@ zerorgb/
 ### 5.2 CLI
 
 - 名稱 `zerorgb`，透過 **named pipe**（`\\.\pipe\zerorgb`）連到執行中的主程式。pipe 的 ACL 只開放目前使用者，本機使用不需要 token。
-- 指令範例：
+- 指令範例（對應現有 `apps/zerorgb-cli` 的子指令）：
   ```
-  zerorgb devices list --json
-  zerorgb light set "UNI HUB SL#1" --color ff0080 --zone 2
-  zerorgb effect apply rainbow --speed 60 --all
-  zerorgb fan set "UNI HUB SL#1" --group 1 --percent 45 --ttl 10m
-  zerorgb profile apply gaming
-  zerorgb lcd push "TL LCD#1" ./cat.gif
-  zerorgb watch events        # 串流事件（JSON Lines）
+  zerorgb --json devices
+  zerorgb light set <device-id>#<zone> --color ff0080
+  zerorgb light set all --effect rainbow --speed 60
+  zerorgb fan set <device-id> <channel> --percent 45 --ttl 600
+  zerorgb display <device-id>#<display> image ./cat.gif --fit cover
+  zerorgb watch               # 串流事件直到中斷
   ```
-- 一律支援 `--json` 輸出和明確的 exit code，方便工作排程器、AutoHotkey、Stream Deck、PowerShell 腳本呼叫。
-- 開發用子指令：`zerorgb debug probe`、`capture record/replay`（就是 Phase 0 的抓包重播工具），以及 `--standalone`（主程式沒在跑時直接開裝置，只用於除錯）。
+  現有子指令另有 `status`、`effects`、`plugins`、`settings`、`clear`、`rescan`、`reload`。`--ttl` 單位為秒。目前 CLI **沒有 profile 子指令**，列為待補。
+- `--json` 為全域旗標，方便工作排程器、AutoHotkey、Stream Deck、PowerShell 腳本呼叫；exit code 規範尚未定義，列為待做。
+- 除錯子指令（`zerorgb debug probe`、`capture record/replay`、`--standalone`）**目前均未實作**，CLI 只能連到執行中的主程式。規劃：抓包錄製/重播做成獨立工具（Phase 0 使用），或加為除錯子指令；`--standalone` 需另行設計，因為直接開裝置會與主程式搶 HID。
 - CLI 同時也是**控制平面最好的測試工具**，建議和 MVP 一起做。
 
 ### 5.3 REST + WebSocket API
