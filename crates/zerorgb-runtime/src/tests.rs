@@ -1912,3 +1912,108 @@ fn gauge_validation_rejects_bad_settings() {
     set_display(&h, gauge_state("gpu0:temp"), None).unwrap();
     h.rt.shutdown();
 }
+
+// ---------------------------------------------------------------------------------------------
+// Widget panel screens
+// ---------------------------------------------------------------------------------------------
+
+/// Two readings at once: `system:cpu.temp` and `system:cpu.load`.
+struct FakeSensors(Arc<Mutex<(f32, f32)>>);
+
+impl zerorgb_core::sensor::SensorSource for FakeSensors {
+    fn id(&self) -> &str {
+        "fake-multi"
+    }
+    fn poll(&mut self, out: &mut zerorgb_core::sensor::SensorSnapshot) {
+        use zerorgb_core::sensor::{SensorReading, SensorUnit};
+        let (temp, load) = *self.0.lock();
+        let at = Instant::now();
+        out.readings.insert("system:cpu.temp".into(), SensorReading { value: temp, unit: SensorUnit::Celsius, at });
+        out.readings.insert("system:cpu.load".into(), SensorReading { value: load, unit: SensorUnit::Percent, at });
+    }
+}
+
+fn panel_state(layout: &str, sensors: &[&str]) -> DisplayState {
+    DisplayState {
+        mode: DisplayMode::Panel {
+            layout: layout.into(),
+            sensors: sensors.iter().map(|s| (*s).to_owned()).collect(),
+            accent: Rgb::new(0, 229, 255),
+            background_color: Rgb::new(11, 13, 18),
+            background: None,
+        },
+        brightness: 80,
+        rotation: 0,
+    }
+}
+
+#[test]
+fn panel_display_reads_several_sensors_and_resends_only_on_change() {
+    let backend = Arc::new(FakeBackend::default());
+    backend.plug("a");
+    let log = Arc::new(Mutex::new(Log::default()));
+    let factory = Arc::new(FakeFactory { log: Arc::clone(&log), creates: AtomicUsize::new(0), keepalive_ms: None });
+    let config = RuntimeConfig {
+        plugin_dirs: vec![],
+        state_path: temp_state_path("sensor-panel"),
+        enable_hidapi: false,
+        enable_usb: false,
+        enable_gpu_i2c: false,
+        enable_smbus_ram: false,
+        enable_virtual_demo: false,
+    };
+    let values = Arc::new(Mutex::new((45.0f32, 20.0f32)));
+    let rt = Runtime::start_with_sensors(
+        config,
+        vec![backend as Arc<dyn HidBackend>],
+        vec![],
+        vec![factory],
+        vec![],
+        vec![Box::new(FakeSensors(Arc::clone(&values)))],
+    )
+    .unwrap();
+    wait_until("device", Duration::from_secs(5), || devices(&rt).len() == 1);
+    let frames = || log.lock().display_frames.len();
+
+    for layout in ["dashboard", "minimal_bar"] {
+        rt.execute(
+            Command::SetDisplay {
+                device: dev_id("a"),
+                display: "lcd".into(),
+                state: panel_state(layout, &["system:cpu.temp", "system:cpu.load", "system:ram.load"]),
+                ttl_secs: None,
+            },
+            Origin::Cli,
+        )
+        .unwrap();
+        let before = frames();
+        wait_until("first panel frame", Duration::from_secs(6), || frames() > before);
+    }
+    let first = log.lock().display_frames.last().unwrap().clone();
+    assert_eq!((first.width, first.height), (8, 8));
+
+    // Unchanged integers: nothing is re-sent. (Allow one extra frame in case the clock minute
+    // rolled over during the wait.)
+    let settled = frames();
+    *values.lock() = (45.2, 20.3);
+    std::thread::sleep(Duration::from_millis(3500));
+    assert!(frames() <= settled + 1, "same rounded values must not be re-sent");
+
+    // Another sensor's value moves: a new frame follows.
+    let settled = frames();
+    *values.lock() = (45.0, 83.0);
+    wait_until("updated panel frame", Duration::from_secs(8), || frames() > settled);
+    assert_ne!(log.lock().display_frames.last().unwrap().data, first.data);
+    rt.shutdown();
+}
+
+#[test]
+fn panel_validation_rejects_bad_settings() {
+    let h = start(temp_state_path("panel-validation"), &["a"]);
+    wait_until("device", Duration::from_secs(5), || devices(&h.rt).len() == 1);
+    assert_eq!(set_display(&h, panel_state("bogus", &[]), None).unwrap_err().code, ErrorCode::InvalidArgument);
+    let many = ["a:1", "a:2", "a:3", "a:4", "a:5"];
+    assert_eq!(set_display(&h, panel_state("dashboard", &many), None).unwrap_err().code, ErrorCode::InvalidArgument);
+    set_display(&h, panel_state("minimal_bar", &[]), None).unwrap();
+    h.rt.shutdown();
+}

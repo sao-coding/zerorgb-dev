@@ -611,6 +611,15 @@ fn validate_display_state(state: &zerorgb_core::display::DisplayState) -> Result
             }
             Ok(())
         }
+        zerorgb_core::display::DisplayMode::Panel { layout, sensors, .. } => {
+            if !zerorgb_core::display::PANEL_LAYOUTS.contains(&layout.as_str()) {
+                return Err(invalid(format!("unknown panel layout {layout:?} (supported: {})", zerorgb_core::display::PANEL_LAYOUTS.join(", "))));
+            }
+            if sensors.len() > zerorgb_core::display::PANEL_MAX_SLOTS {
+                return Err(invalid(format!("a panel shows at most {} sensors", zerorgb_core::display::PANEL_MAX_SLOTS)));
+            }
+            Ok(())
+        }
         _ => Ok(()),
     }
 }

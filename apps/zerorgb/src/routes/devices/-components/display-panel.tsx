@@ -1,4 +1,4 @@
-import { ImageIcon, Monitor, Palette, Power, RotateCw } from "lucide-react";
+import { Gauge, ImageIcon, LayoutDashboard, Monitor, Palette, Power, RotateCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useTp } from "@/lib/i18n";
 import { Badge } from "@/components/ui/badge";
@@ -6,6 +6,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { ColorField } from "@/components/color-field";
 import { EmptyState, SectionCard } from "@/components/section-card";
 import { ValueSlider } from "@/components/value-slider";
+import { GaugeControls, PanelControls } from "@/components/display-live-controls";
 import {
   DISPLAY_FITS,
   DisplayPreviewFrame,
@@ -56,7 +57,7 @@ function DisplayCard({
   const { kind, path, fit, rotation } = draft;
   const round = info.shape === "circle";
   const previewState = toDisplayState(draft) ?? {
-    mode: kind === "media" ? { mode: "media", path, fit } : { mode: "off" },
+    mode: kind === "media" ? { mode: "media" as const, path, fit } : { mode: "off" as const },
     brightness: draft.brightness,
     rotation,
   };
@@ -100,6 +101,8 @@ function DisplayCard({
                 { value: "off", label: t("displays.off"), icon: <Power /> },
                 { value: "color", label: t("displays.color"), icon: <Palette /> },
                 { value: "media", label: t("displays.media"), icon: <ImageIcon /> },
+                { value: "gauge", label: t("displays.gauge"), icon: <Gauge /> },
+                { value: "panel", label: t("displays.panel"), icon: <LayoutDashboard /> },
               ]}
             />
           </div>
@@ -119,6 +122,9 @@ function DisplayCard({
             />
           </div>
         )}
+
+        {kind === "gauge" && <GaugeControls draft={draft} update={update} />}
+        {kind === "panel" && <PanelControls draft={draft} update={update} />}
 
         {kind === "media" && (
           <>

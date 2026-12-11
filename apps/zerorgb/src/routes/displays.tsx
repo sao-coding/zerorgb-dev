@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { CircleDot, ImageIcon, LayoutGrid, Monitor, Palette, Power, RotateCw } from "lucide-react";
+import { CircleDot, Gauge, ImageIcon, LayoutDashboard, LayoutGrid, Monitor, Palette, Power, RotateCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useTp } from "@/lib/i18n";
 import { Segmented } from "@/components/ui/segmented";
 import { ColorField } from "@/components/color-field";
 import { ValueSlider } from "@/components/value-slider";
+import { GaugeControls, PanelControls } from "@/components/display-live-controls";
 import { MasterDetail, type MasterDetailItem } from "@/components/workspace/master-detail";
 import { DeviceSettingsSection, HardwareInfoSection, InfoSection } from "@/components/device-info";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
@@ -190,11 +191,9 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
 
   const previewInfo = targetItems[0]?.info ?? { width: 320, height: 320, shape: "rect" as const };
   const previewMode: DisplayMode =
-    draft.kind === "color"
-      ? { mode: "color", color: draft.color }
-      : draft.kind === "media"
-        ? { mode: "media", path: draft.path, fit: draft.fit }
-        : { mode: "off" };
+    draft.kind === "media"
+      ? { mode: "media", path: draft.path, fit: draft.fit }
+      : (toDisplayState(draft)?.mode ?? { mode: "off" });
 
   return (
     <div className="flex flex-col gap-5">
@@ -216,6 +215,8 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
               { value: "off", label: t("displays.off"), icon: <Power /> },
               { value: "color", label: t("displays.color"), icon: <Palette /> },
               { value: "media", label: t("displays.media"), icon: <ImageIcon /> },
+              { value: "gauge", label: t("displays.gauge"), icon: <Gauge /> },
+              { value: "panel", label: t("displays.panel"), icon: <LayoutDashboard /> },
             ]}
           />
         </div>
@@ -235,6 +236,9 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
           />
         </div>
       )}
+
+      {draft.kind === "gauge" && <GaugeControls draft={draft} update={update} disabled={count === 0} />}
+      {draft.kind === "panel" && <PanelControls draft={draft} update={update} disabled={count === 0} />}
 
       {draft.kind === "media" && (
         <div className="flex flex-col gap-3">

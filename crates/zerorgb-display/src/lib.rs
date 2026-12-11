@@ -10,9 +10,11 @@
 //! plugin authors see exactly the bytes the app would send.
 
 mod gauge;
+mod panel;
 mod glyphs;
 
-pub use gauge::{default_gauge_label, render_gauge, GaugeCache, GaugeKey, GaugeParams, GaugeRenderer, GAUGE_CACHE_CAP};
+pub use gauge::{default_gauge_label, render_gauge, GaugeCache, GaugeKey, GaugeParams, GaugeRenderer, FrameCache, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES};
+pub use panel::{render_panel, PanelKey, PanelParams, PanelRenderer};
 
 use image::codecs::gif::GifDecoder;
 use image::codecs::jpeg::JpegEncoder;

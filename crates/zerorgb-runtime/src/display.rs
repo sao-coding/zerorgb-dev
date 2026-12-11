@@ -11,7 +11,7 @@
 //! * an animated GIF is decoded once, every frame is cached (encoded), and the frames loop with
 //!   their own delays (already capped to the display's `max_fps` by `zerorgb-display`);
 //! * a new spec for a display cancels a running decode of the old one;
-//! * a gauge is a live source: about once per second (or every `keepalive_ms` when that is
+//! * a gauge or panel is a live source: about once per second (or every `keepalive_ms` when that is
 //!   shorter) the engine reads the sensor, quantizes it to an integer and publishes a frame only
 //!   when that integer changed (or the keepalive is due). Frames come from a [`GaugeRenderer`]
 //!   LRU shared by every screen of the device with identical gauge settings.
@@ -28,8 +28,9 @@ use tokio::sync::broadcast;
 use zerorgb_api::{AlertLevel, Event};
 use zerorgb_core::device::DeviceId;
 use zerorgb_core::display::{DisplayInfo, DisplayMode, EncodedImage};
+use chrono::Timelike;
 use zerorgb_core::Rgb;
-use zerorgb_display::{GaugeKey, GaugeParams, GaugeRenderer, MediaFrame, RenderError};
+use zerorgb_display::{GaugeKey, GaugeParams, GaugeRenderer, MediaFrame, PanelKey, PanelParams, PanelRenderer, RenderError};
 use crate::sensors::SensorHub;
 
 /// Sensor readings older than this count as missing.
@@ -122,15 +123,63 @@ struct Play {
     live: Option<Live>,
 }
 
-/// Live gauge state of one display.
+/// Live gauge / panel state of one display.
 struct Live {
-    sensor: String,
+    /// Sensor keys, one per gauge / panel slot.
+    sensors: Vec<String>,
     /// Key into `Runner::gauges`.
     renderer: String,
     /// What was published last, and when.
-    last: Option<(GaugeKey, Instant)>,
+    last: Option<(LiveKey, Instant)>,
     /// The last render failed (alert once per streak).
     failing: bool,
+}
+
+/// Everything the picture of a live screen depends on besides its animated background.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LiveKey {
+    /// Clock minute of the day (panels only).
+    minute: Option<u16>,
+    slots: Vec<GaugeKey>,
+}
+
+/// A gauge or a panel renderer (both own a frame cache).
+enum Renderer {
+    Gauge(GaugeRenderer),
+    Panel(PanelRenderer),
+}
+
+impl Renderer {
+    fn is_panel(&self) -> bool {
+        matches!(self, Renderer::Panel(_))
+    }
+
+    fn frame_count(&self) -> usize {
+        match self {
+            Renderer::Gauge(r) => r.frame_count(),
+            Renderer::Panel(r) => r.frame_count(),
+        }
+    }
+
+    fn frame_delay(&self, idx: usize) -> Duration {
+        match self {
+            Renderer::Gauge(r) => r.frame_delay(idx),
+            Renderer::Panel(r) => r.frame_delay(idx),
+        }
+    }
+
+    fn frame_at(&mut self, key: &LiveKey, idx: usize) -> Result<Arc<EncodedImage>, RenderError> {
+        match self {
+            Renderer::Gauge(r) => r.frame_at(key.slots.first().copied().unwrap_or(GaugeKey::NONE), idx),
+            Renderer::Panel(r) => r.frame_at(&PanelKey::new(key.minute.unwrap_or(0), key.slots.clone()), idx),
+        }
+    }
+}
+
+/// Local time of day in minutes.
+fn local_minute() -> u16 {
+    let now = chrono::Local::now();
+    (now.hour() * 60 + now.minute()) as u16
 }
 
 struct Runner {
@@ -142,7 +191,7 @@ struct Runner {
     sensors: Arc<SensorHub>,
     plays: HashMap<String, Play>,
     /// Gauge renderers (with their frame caches) by configuration, shared between displays.
-    gauges: HashMap<String, GaugeRenderer>,
+    gauges: HashMap<String, Renderer>,
 }
 
 impl Runner {
@@ -220,27 +269,40 @@ impl Runner {
         }
     }
 
-    /// Poll the sensor of a live gauge and publish a frame when the shown integer changed or the
-    /// keepalive is due.
+    /// Poll the sensors of a live gauge / panel. A still background publishes a frame only when
+    /// the shown integers (or the panel's clock minute) changed or the keepalive is due; an
+    /// animated background publishes every frame at the GIF's pace.
     fn tick_gauge(&mut self, display: &str, now: Instant) {
         let Some(play) = self.plays.get_mut(display) else { return };
         let Some(live) = play.live.as_mut() else { return };
+        let Some(renderer) = self.gauges.get_mut(&live.renderer) else { return };
         let snapshot = self.sensors.snapshot();
-        let reading = snapshot
-            .fresh(&live.sensor, SENSOR_MAX_AGE, now)
-            .and_then(|v| snapshot.readings.get(&live.sensor).map(|r| (v, r.unit)));
-        let key = GaugeKey::from_reading(reading);
-        let keepalive_due = match (live.last, play.keepalive) {
-            (Some((_, at)), Some(k)) => now.saturating_duration_since(at) >= k,
+        let slots = live
+            .sensors
+            .iter()
+            .map(|s| {
+                let reading = snapshot.fresh(s, SENSOR_MAX_AGE, now).and_then(|v| snapshot.readings.get(s).map(|r| (v, r.unit)));
+                GaugeKey::from_reading(reading)
+            })
+            .collect();
+        let key = LiveKey { minute: renderer.is_panel().then(local_minute), slots };
+        let frames = renderer.frame_count();
+        let idx = play.next_idx % frames;
+        let keepalive_due = match (live.last.as_ref().map(|l| l.1), play.keepalive) {
+            (Some(at), Some(k)) => now.saturating_duration_since(at) >= k,
             _ => false,
         };
-        let step = play.keepalive.map_or(GAUGE_POLL, |k| k.min(GAUGE_POLL));
-        play.due = Some(now + step);
-        if live.last.is_some_and(|(k, _)| k == key) && !keepalive_due {
-            return;
+        if frames > 1 {
+            play.next_idx = (idx + 1) % frames;
+            play.due = Some(now + renderer.frame_delay(idx));
+        } else {
+            let step = play.keepalive.map_or(GAUGE_POLL, |k| k.min(GAUGE_POLL));
+            play.due = Some(now + step);
+            if live.last.as_ref().is_some_and(|(k, _)| *k == key) && !keepalive_due {
+                return;
+            }
         }
-        let Some(renderer) = self.gauges.get_mut(&live.renderer) else { return };
-        match renderer.frame(key) {
+        match renderer.frame_at(&key, idx) {
             Ok(frame) => {
                 live.last = Some((key, now));
                 live.failing = false;
@@ -268,14 +330,30 @@ impl Runner {
         let Some(info) = self.infos.iter().find(|d| d.id == display).cloned() else {
             return Ok(());
         };
-        if let DisplayMode::Gauge { style, sensor, label, min, max, accent, background_color, background } = &spec.mode {
-            return self.apply_gauge(display, &info, spec.clone(), (style, sensor, label.as_deref(), *min, *max, *accent, *background_color, background.as_deref()));
+        match &spec.mode {
+            DisplayMode::Gauge { style, sensor, label, min, max, accent, background_color, background } => {
+                let sensors = vec![sensor.clone()];
+                let rotation = spec.rotation;
+                return self.apply_live(display, &info, spec.clone(), sensors, || {
+                    let params = GaugeParams::new(style, sensor, label.as_deref(), *min, *max, *accent, *background_color, background.as_deref())?;
+                    GaugeRenderer::new(&info, params, rotation).map(Renderer::Gauge)
+                });
+            }
+            DisplayMode::Panel { layout, sensors, accent, background_color, background } => {
+                let rotation = spec.rotation;
+                let params = PanelParams::new(layout, sensors, *accent, *background_color, background.as_deref());
+                let slots = params.as_ref().map(|p| p.sensors.clone()).unwrap_or_default();
+                return self.apply_live(display, &info, spec.clone(), slots, || {
+                    PanelRenderer::new(&info, params?, rotation).map(Renderer::Panel)
+                });
+            }
+            _ => {}
         }
         let cancel = || !rx.is_empty();
         let rendered = match &spec.mode {
             DisplayMode::Off => zerorgb_display::render_solid(&info, Rgb::BLACK).map(single),
             DisplayMode::Color { color } => zerorgb_display::render_solid(&info, *color).map(single),
-            DisplayMode::Gauge { .. } => unreachable!("handled above"),
+            DisplayMode::Gauge { .. } | DisplayMode::Panel { .. } => unreachable!("handled above"),
             DisplayMode::Media { path, fit } => zerorgb_display::render_media_with(
                 &info,
                 Path::new(path),
@@ -311,24 +389,23 @@ impl Runner {
 }
 
 impl Runner {
-    #[allow(clippy::type_complexity)]
-    fn apply_gauge(
+    /// Start a live screen (gauge or panel) whose renderer is built by `build` unless a screen
+    /// with identical settings already owns one.
+    fn apply_live(
         &mut self,
         display: &str,
         info: &DisplayInfo,
         spec: Spec,
-        g: (&str, &str, Option<&str>, f32, f32, Rgb, Rgb, Option<&str>),
+        sensors: Vec<String>,
+        build: impl FnOnce() -> Result<Renderer, RenderError>,
     ) -> Result<(), RenderError> {
-        let (style, sensor, label, min, max, accent, bg, background) = g;
-        // Screens with the same panel geometry and gauge settings share one renderer + cache.
+        // Screens with the same panel geometry and settings share one renderer + cache.
         let renderer = format!(
             "{}x{} {:?} {:?} off{} {:?} rot{}",
             info.width, info.height, info.format, info.max_bytes, info.rotation_offset, spec.mode, spec.rotation
         );
         if !self.gauges.contains_key(&renderer) {
-            let built = GaugeParams::new(style, sensor, label, min, max, accent, bg, background)
-                .and_then(|p| GaugeRenderer::new(info, p, spec.rotation));
-            match built {
+            match build() {
                 Ok(r) => {
                     self.gauges.insert(renderer.clone(), r);
                 }
@@ -349,7 +426,7 @@ impl Runner {
                 next_idx: 0,
                 due: Some(Instant::now()),
                 keepalive,
-                live: Some(Live { sensor: sensor.to_owned(), renderer, last: None, failing: false }),
+                live: Some(Live { sensors, renderer, last: None, failing: false }),
             },
         );
         self.drop_unused_gauges();

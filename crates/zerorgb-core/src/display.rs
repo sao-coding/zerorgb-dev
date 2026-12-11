@@ -104,10 +104,43 @@ pub enum DisplayMode {
         /// Background color (used when `background` is `None`).
         #[serde(default)]
         background_color: Rgb,
-        /// Optional static image used as background (dimmed for legibility).
+        /// Optional static image or animated GIF used as background (dimmed for legibility).
         #[serde(default)]
         background: Option<String>,
     },
+    /// Widget panel for wide screens (e.g. 8.8" 1920x480): system clock plus several sensors.
+    Panel {
+        /// Built-in panel layout id: `"dashboard"` (default) or `"minimal_bar"`.
+        #[serde(default = "default_panel_layout")]
+        layout: String,
+        /// Optional ordered sensor keys bound to the layout's slots (defaults to
+        /// [`default_panel_sensors`]; at most [`PANEL_MAX_SLOTS`] are shown).
+        #[serde(default)]
+        sensors: Vec<String>,
+        /// Primary accent color.
+        #[serde(default = "default_gauge_accent")]
+        accent: Rgb,
+        /// Background color (used when `background` is `None`).
+        #[serde(default)]
+        background_color: Rgb,
+        /// Optional static image or animated GIF used as background (dimmed for legibility).
+        #[serde(default)]
+        background: Option<String>,
+    },
+}
+
+/// Panel layouts the renderer knows.
+pub const PANEL_LAYOUTS: [&str; 2] = ["dashboard", "minimal_bar"];
+/// Most sensor slots a panel layout shows.
+pub const PANEL_MAX_SLOTS: usize = 4;
+
+pub fn default_panel_layout() -> String {
+    "dashboard".into()
+}
+
+/// Sensors a panel shows when none are configured.
+pub fn default_panel_sensors() -> Vec<String> {
+    ["gpu0:temp", "gpu0:load", "system:cpu.load", "system:ram.load"].map(String::from).to_vec()
 }
 
 /// Gauge styles the renderer knows.

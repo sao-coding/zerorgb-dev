@@ -67,10 +67,34 @@ export interface SettingDescriptor {
 
 // ---- core: displays ----
 export type FitMode = "cover" | "contain" | "stretch";
+export type GaugeStyle = "ring" | "minimal";
+export type PanelLayout = "dashboard" | "minimal_bar";
 export type DisplayMode =
   | { mode: "off" }
   | { mode: "color"; color: Rgb }
-  | { mode: "media"; path: string; fit?: FitMode };
+  | { mode: "media"; path: string; fit?: FitMode }
+  | {
+      mode: "gauge";
+      style?: GaugeStyle | string;
+      /** Sensor key from the sensor hub, e.g. "gpu0:temp". */
+      sensor: string;
+      label?: string | null;
+      min?: number;
+      max?: number;
+      accent?: Rgb;
+      background_color?: Rgb;
+      /** Image or animated GIF path, dimmed behind the gauge. */
+      background?: string | null;
+    }
+  | {
+      mode: "panel";
+      layout?: PanelLayout | string;
+      /** Ordered sensor keys for the layout slots (empty = defaults). */
+      sensors?: string[];
+      accent?: Rgb;
+      background_color?: Rgb;
+      background?: string | null;
+    };
 export interface DisplayState {
   mode: DisplayMode;
   /** 0..=100 */
@@ -117,6 +141,17 @@ export interface SensorInfo {
   id: string;
   name: string;
   unit: "celsius" | "rpm" | "percent";
+}
+export type SensorUnit = "celsius" | "rpm" | "percent" | "watts" | "mhz" | "megabytes" | "other";
+/** A system-wide sensor from the sensor hub (`Query::Sensors`). */
+export interface SystemSensorInfo {
+  /** e.g. "gpu0:temp", "system:cpu.load". */
+  key: string;
+  label: string;
+  /** Provider id: "system", "nvml", ... */
+  source: string;
+  unit: SensorUnit;
+  value: number;
 }
 export interface DeviceInfo {
   id: DeviceId;
@@ -167,7 +202,8 @@ export type Query =
   | { query: "devices" }
   | { query: "effects" }
   | { query: "plugins" }
-  | { query: "status" };
+  | { query: "status" }
+  | { query: "sensors" };
 
 export type DeviceStatus = { state: "online" } | { state: "error"; message: string };
 
@@ -220,7 +256,8 @@ export type Response =
   | { kind: "devices"; data: DeviceSnapshot[] }
   | { kind: "effects"; data: EffectDescriptor[] }
   | { kind: "plugins"; data: PluginSummary[] }
-  | { kind: "status"; data: StatusInfo };
+  | { kind: "status"; data: StatusInfo }
+  | { kind: "sensors"; data: SystemSensorInfo[] };
 
 export type AlertLevel = "info" | "warning" | "critical";
 

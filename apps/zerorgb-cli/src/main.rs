@@ -174,7 +174,26 @@ enum DisplayAction {
         /// Background color, rrggbb.
         #[arg(long = "bg", value_parser = parse_color, default_value = "0b0d12")]
         bg: Rgb,
-        /// Background image (JPEG, PNG or the first frame of a GIF), dimmed for legibility.
+        /// Background image (JPEG, PNG) or animated GIF, dimmed for legibility.
+        #[arg(long)]
+        background: Option<PathBuf>,
+    },
+    /// Widget panel for wide screens (clock + sensors), e.g.
+    /// `panel --layout dashboard --sensors gpu0:temp,gpu0:load,system:cpu.load,system:ram.load --accent 00e5ff`.
+    Panel {
+        /// Layout: dashboard (default, four ring cards) or minimal_bar (four progress bars).
+        #[arg(long, default_value = "dashboard")]
+        layout: String,
+        /// Comma separated sensor keys for the slots, in order (default: gpu0:temp,gpu0:load,system:cpu.load,system:ram.load).
+        #[arg(long, value_delimiter = ',')]
+        sensors: Vec<String>,
+        /// Accent color, rrggbb.
+        #[arg(long, value_parser = parse_color, default_value = "00e5ff")]
+        accent: Rgb,
+        /// Background color, rrggbb.
+        #[arg(long = "bg", value_parser = parse_color, default_value = "0b0d12")]
+        bg: Rgb,
+        /// Background image or animated GIF, dimmed for legibility.
         #[arg(long)]
         background: Option<PathBuf>,
     },
@@ -455,6 +474,19 @@ Hardware effects (run by the device itself):
                     };
                     DisplayMode::Gauge { style, sensor, label, min, max, accent, background_color: bg, background }
                 }
+                DisplayAction::Panel { layout, sensors, accent, bg, background } => {
+                    let background = match background {
+                        Some(p) => {
+                            let p = std::path::absolute(&p).map_err(|e| ApiError::new(ErrorCode::InvalidArgument, format!("{}: {e}", p.display())))?;
+                            if !p.is_file() {
+                                return Err(ApiError::new(ErrorCode::NotFound, format!("no such file: {}", p.display())).into());
+                            }
+                            Some(p.display().to_string())
+                        }
+                        None => None,
+                    };
+                    DisplayMode::Panel { layout, sensors, accent, background_color: bg, background }
+                }
                 DisplayAction::Off => DisplayMode::Off,
             };
             let state = DisplayState {
@@ -685,6 +717,7 @@ fn describe_display_mode(m: &DisplayMode) -> String {
         DisplayMode::Color { color } => format!("color {}", color.to_hex()),
         DisplayMode::Media { path, fit } => format!("media {path} ({})", format!("{fit:?}").to_lowercase()),
         DisplayMode::Gauge { style, sensor, .. } => format!("gauge {style} {sensor}"),
+        DisplayMode::Panel { layout, sensors, .. } => format!("panel {layout} {}", sensors.join(",")),
     }
 }
 

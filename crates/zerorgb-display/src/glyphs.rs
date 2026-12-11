@@ -1,6 +1,6 @@
 //! Vector "monoline" font for gauges: every glyph is a few stroked paths on a 6 x 10 grid
 //! (y grows downwards) drawn with round caps and joins by `tiny-skia`. No font file, no
-//! licensing, crisp at any size. Covers `0-9 A-Z . - % °` and space.
+//! licensing, crisp at any size. Covers `0-9 A-Z . : - % °` and space.
 
 use tiny_skia::{Color, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
@@ -27,6 +27,7 @@ const GLYPHS: &[(char, f32, &str)] = &[
     ('9', 6.0, "M0.6 9 C1.2 9.6 2 10 3 10 C4.8 10 6 7.8 6 4.4 C6 1.4 4.8 0 3 0 C1.2 0 0 1.2 0 3.2 C0 5.2 1.2 6.4 3 6.4 C4.4 6.4 5.4 5.6 5.9 4.6"),
     ('.', 0.0, "M0 9.9 L0 10"),
     ('-', 5.0, "M0 5 L5 5"),
+    (':', 0.0, "M0 2.8 L0 2.9 M0 7.1 L0 7.2"),
     ('%', 8.0, "M7.2 0.4 L0.8 9.6 O 1.6 2 1.6 O 6.4 8 1.6"),
     ('°', 3.4, "O 1.7 1.9 1.7"),
     ('A', 6.0, "M0 10 L3 0 L6 10 M1.2 6.6 L4.8 6.6"),
