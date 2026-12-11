@@ -1,10 +1,49 @@
 {
   "_meta": { "name": "日本語" },
-  "common": { "cancel": "キャンセル", "ok": "OK", "online": "オンライン", "error": "エラー", "overridden": "上書き中", "loading": "読み込み中…" },
-  "nav": { "overview": "概要", "profiles": "プロファイル", "plugins": "プラグイン", "settings": "設定", "general": "一般", "about": "情報", "devices": "デバイス", "noDevices": "デバイスが検出されていません" },
+  "common": {
+    "cancel": "キャンセル",
+    "ok": "OK",
+    "online": "オンライン",
+    "error": "エラー",
+    "overridden": "上書き中",
+    "loading": "読み込み中…"
+  },
+  "nav": {
+    "primary": "メインナビゲーション",
+    "overview": "概要",
+    "lighting": "ライティング",
+    "fans": "ファン",
+    "displays": "ディスプレイ",
+    "profiles": "プロファイル",
+    "plugins": "プラグイン",
+    "settings": "設定",
+    "general": "一般",
+    "about": "情報",
+    "devices": "デバイス",
+    "noDevices": "デバイスが検出されていません"
+  },
   "startup": { "failed": "コアサービスの起動に失敗しました" },
-  "switcher": { "label": "プロファイル", "none": "プロファイル未適用", "empty": "保存済みのプロファイルはありません", "saveNew": "新しいプロファイルとして保存…", "manage": "プロファイルを管理…" },
-  "nameDialog": { "description": "プロファイル名を入力してください。", "placeholder": "プロファイル名" },
+  "switcher": {
+    "label": "プロファイル",
+    "none": "プロファイル未適用",
+    "noneShort": "なし",
+    "empty": "保存済みのプロファイルはありません",
+    "saveNew": "新しいプロファイルとして保存…",
+    "manage": "管理…"
+  },
+  "workspace": {
+    "allDevices": "すべてのデバイス",
+    "allFans": "すべてのファン",
+    "selectAll": "すべて選択",
+    "clear": "クリア",
+    "selectHint": "上のカードをクリックして選択（複数選択可）",
+    "nameSeparator": "、",
+    "resizeSidebar": "リスト幅を変更"
+  },
+  "nameDialog": {
+    "description": "プロファイル名を入力してください。",
+    "placeholder": "プロファイル名"
+  },
   "profiles": {
     "title": "プロファイル",
     "count_other": "{{count}} 件のプロファイル",
@@ -57,7 +96,13 @@
     "fanChannels_other": "{{count}} 個のファンチャンネル",
     "displays_other": "{{count}} 個のディスプレイ"
   },
-  "plugins": { "title": "プラグイン", "count_other": "{{count}} 件", "reload": "再読み込み", "empty": "読み込まれたプラグインはありません。", "loaded": "読み込み済み" },
+  "plugins": {
+    "title": "プラグイン",
+    "count_other": "{{count}} 件",
+    "reload": "再読み込み",
+    "empty": "読み込まれたプラグインはありません。",
+    "loaded": "読み込み済み"
+  },
   "settings": {
     "title": "設定",
     "appearance": "外観",
@@ -86,15 +131,52 @@
     "notFoundHint": "このデバイスは存在しないか、切断されています。",
     "back": "概要",
     "noFeatures": "このデバイスには制御できる機能がありません。",
-    "tabs": { "lighting": "ライティング", "fans": "ファン", "displays": "ディスプレイ", "settings": "デバイス設定" }
+    "detailsAria": "{{name}} の詳細",
+    "category": {
+      "lighting": "ライティング",
+      "fan": "ファン",
+      "display": "ディスプレイ"
+    },
+    "tabs": {
+      "lighting": "ライティング",
+      "fans": "ファン",
+      "displays": "ディスプレイ",
+      "settings": "デバイス設定"
+    }
+  },
+  "deviceDetail": {
+    "filterLabel": "機能フィルター",
+    "tabs": { "all": "すべて" },
+    "zones": "ライティングゾーン",
+    "editInLighting": "ライティングで編集",
+    "editInFans": "ファンで編集",
+    "editInDisplays": "ディスプレイで編集",
+    "colorCorrection": "色補正",
+    "whiteOutput": "白の実際の出力",
+    "colorCorrectionHint": "このデバイスのみに適用されます。内蔵ハードウェアエフェクトには適用されません。",
+    "displaySpec": "仕様",
+    "hardwareInfo": "ハードウェア情報",
+    "vendor": "ベンダー",
+    "pluginId": "プラグイン",
+    "maxFps": "最大 FPS",
+    "deviceId": "デバイス ID",
+    "copyId": "デバイス ID をコピー"
   },
   "lighting": {
     "mode": "ライティングモード",
     "off": "オフ",
     "static": "固定色",
     "effect": "エフェクト",
+    "hwBuiltin": "ハードウェア",
+    "direct": "ダイレクト",
+    "hue": "色相",
     "noEffects": "利用できるエフェクトがありません",
-    "offHint": "このゾーンのライティングはオフです。「固定色」または「エフェクト」を選ぶとオンになります。",
+    "noDevices": "ライティング対応デバイスがありません。",
+    "applyAllSubtitle_other": "変更は {{count}} 台のデバイスに適用されます",
+    "wholeDevice": "デバイス全体",
+    "targetScope": "適用範囲",
+    "dockTitle_other": "{{count}} 台のデバイスを編集",
+    "offHint": "ライティングはオフです。「固定色」または「エフェクト」を選ぶとオンになります。",
     "color": "色",
     "staticColor": "固定色",
     "softwareEffects": "ソフトウェアエフェクト",
@@ -112,7 +194,18 @@
     "syncAll": "{{count}} 個のゾーンに同時に適用",
     "syncAllLong": "変更はこのデバイスの全 {{count}} ゾーンに同時に適用されます。",
     "noZones": "このデバイスにはライティングゾーンがありません",
-    "previewApprox": "エフェクトのプレビューは目安です。実際の表示はデバイスで確認してください。"
+    "previewApprox": "エフェクトのプレビューは目安です。実際の表示はデバイスで確認してください。",
+    "whiteBalance": {
+      "title": "ホワイトバランス",
+      "description": "色温度と各チャンネルのゲインを調整して LED の色味を補正します。",
+      "temperature": "色温度",
+      "mixed": "（混在）",
+      "gainR": "赤ゲイン (R)",
+      "gainG": "緑ゲイン (G)",
+      "gainB": "青ゲイン (B)",
+      "reset": "リセット",
+      "uncorrectableHint": "このハードウェアエフェクトの色はデバイス側で生成されるため、ホワイトバランスは適用できません。"
+    }
   },
   "effect": {
     "static": { "name": "固定色" },
@@ -122,9 +215,21 @@
     "gradient_wave": { "name": "グラデーションウェーブ" },
     "comet": { "name": "コメット" }
   },
-  "color": { "pick": "色を選択（現在 {{value}}）", "labelled": "{{label}}：{{value}}", "hex": "16進カラーコード", "recent": "最近使用した色", "use": "{{value}} を使用" },
+  "color": {
+    "pick": "色を選択（現在 {{value}}）",
+    "labelled": "{{label}}：{{value}}",
+    "hex": "16進カラーコード",
+    "recent": "最近使用した色",
+    "use": "{{value}} を使用"
+  },
   "fans": {
-    "empty": "このデバイスにはファンチャンネルがありません",
+    "empty": "ファンチャンネルがありません",
+    "channelCount_other": "{{count}} 基のファン",
+    "applyAllSubtitle_other": "変更は {{count}} 基のファンに適用されます",
+    "liveStatus": "リアルタイム状態",
+    "temperatureSensors": "温度センサー",
+    "dockTitle_other": "{{count}} 基のファンを編集",
+    "mode": "ファンモード",
     "pump": "ポンプ",
     "applyAllLabel": "この設定をすべてのチャンネルに適用",
     "applyAllTip": "すべてのチャンネルに適用（ポンプを除く）",
@@ -134,12 +239,18 @@
     "pumpWarning": "冷却不足を避けるため、ポンプの回転数を低く設定しないでください。",
     "modeLabel": "{{name}} の制御モード",
     "hardware": "ハードウェア制御",
-    "fixed": "固定回転数",
-    "curve": "温度カーブ",
+    "fixed": "固定",
+    "curve": "カーブ",
+    "fixedShort": "固定",
+    "curveShort": "カーブ",
     "hardwareHint": "回転数はデバイスのハードウェアが決定します。",
+    "hardwareDockHint": "デバイスまたはマザーボードのファームウェアで制御され、ZeroRGB は回転数コマンドを送信しません。",
     "fixedSpeed": "固定回転数",
     "minHint": "このチャンネルの最小値は {{min}}% です。",
     "sensor": "温度ソース",
+    "fallbackPercent": "センサー取得不可時の速度",
+    "hysteresisC": "ヒステリシス",
+    "noCommonSensors": "選択したファンに共通の温度ソースがありません",
     "history": "最近の回転数の推移",
     "curveEditor": {
       "aria": "ファンカーブ：横軸が温度、縦軸が回転数（％）",
@@ -149,7 +260,14 @@
     }
   },
   "displays": {
-    "empty": "このデバイスにはディスプレイがありません",
+    "empty": "ディスプレイがありません",
+    "displayCount_other": "{{count}} 台のディスプレイ",
+    "applyAllSubtitle_other": "変更は {{count}} 台のディスプレイに適用されます",
+    "orientation": "取り付け向き",
+    "orientationHint": "実際の取り付け向きに合わせて、ケース内で画面が正立するように調整します。プレビューは回転しません。",
+    "dockTitle_other": "{{count}} 台のディスプレイを編集",
+    "shapeCircle": "円形",
+    "shapeRect": "矩形",
     "unsupportedFile": "このファイル形式には対応していません。PNG、JPEG、GIF を使用してください。",
     "pickTitle": "画像またはアニメーションを選択",
     "pickFilter": "画像とアニメーション",
@@ -160,13 +278,17 @@
     "chooseFile": "ファイルを選択",
     "preview": "ディスプレイのプレビュー",
     "previewFailed": "プレビューできません",
+    "fileMissing": "ファイルが見つかりません",
+    "fileMissingHint": "このファイルは移動または削除されました。新しいファイルを選択してください。",
+    "fileTooLarge": "ファイルサイズが大きすぎるためプレビューできません。",
+    "mixedNotice": "現在ディスプレイごとに設定が異なります。変更するとすべてのディスプレイに適用されます。",
     "previewInfo": "プレビュー：{{width}}×{{height}}{{shape}}、回転 {{rotation}}°",
     "circle": "（円形）",
     "content": "表示内容",
     "source": "表示ソース",
     "off": "オフ",
     "color": "単色",
-    "media": "画像 / アニメーション",
+    "media": "画像またはアニメーション",
     "offHint": "ディスプレイは黒く表示されます。",
     "colorLabel": "色",
     "screenColor": "ディスプレイの色",

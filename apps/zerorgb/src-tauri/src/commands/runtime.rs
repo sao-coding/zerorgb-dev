@@ -8,6 +8,8 @@ use crate::state::AppState;
 
 /// Longest edge of the display preview image in pixels.
 const PREVIEW_EDGE: u32 = 256;
+/// Maximum file size allowed for client-side media preview (32 MiB).
+const MAX_MEDIA_PREVIEW_BYTES: u64 = 32 * 1024 * 1024;
 
 #[tauri::command]
 pub fn query(state: State<'_, AppState>, q: Query) -> Result<Response, ApiError> {
@@ -66,6 +68,46 @@ pub async fn display_preview(
         "data:image/jpeg;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(jpeg)
     ))
+}
+
+#[tauri::command]
+pub async fn read_media_preview(path: String) -> Result<tauri::ipc::Response, String> {
+    let p = std::path::PathBuf::from(&path);
+    let ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif") {
+        return Err("unsupported".to_string());
+    }
+    let meta = tokio::fs::metadata(&p).await.map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            "missing".to_string()
+        } else {
+            format!("io:{e}")
+        }
+    })?;
+    if !meta.is_file() {
+        return Err("not_file".to_string());
+    }
+    if meta.len() > MAX_MEDIA_PREVIEW_BYTES {
+        return Err("too_large".to_string());
+    }
+    let bytes = tauri::async_runtime::spawn_blocking(move || std::fs::read(&p))
+        .await
+        .map_err(|e| format!("io:{e}"))?
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                "missing".to_string()
+            } else {
+                format!("io:{e}")
+            }
+        })?;
+    if bytes.len() as u64 > MAX_MEDIA_PREVIEW_BYTES {
+        return Err("too_large".to_string());
+    }
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]

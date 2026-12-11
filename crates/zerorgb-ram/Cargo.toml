@@ -1,0 +1,12 @@
+[package]
+name = "zerorgb-ram"
+description = "Built-in DDR4/DDR5 RAM RGB drivers (ENE, Corsair, Kingston) over SMBus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+zerorgb-core.workspace = true
+zerorgb-transport.workspace = true
+crc.workspace = true
+tracing.workspace = true

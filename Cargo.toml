@@ -8,6 +8,7 @@ members = [
     "crates/zerorgb-engine",
     "crates/zerorgb-plugin-host",
     "crates/zerorgb-runtime",
+    "crates/zerorgb-ram",
     "crates/zerorgb-pipe",
     "crates/zerorgb-nvapi-i2c",
     "apps/zerorgb-cli",
@@ -31,6 +32,7 @@ zerorgb-transport = { path = "crates/zerorgb-transport" }
 zerorgb-engine = { path = "crates/zerorgb-engine" }
 zerorgb-plugin-host = { path = "crates/zerorgb-plugin-host" }
 zerorgb-runtime = { path = "crates/zerorgb-runtime" }
+zerorgb-ram = { path = "crates/zerorgb-ram" }
 zerorgb-pipe = { path = "crates/zerorgb-pipe" }
 zerorgb-nvapi-i2c = { path = "crates/zerorgb-nvapi-i2c" }
 

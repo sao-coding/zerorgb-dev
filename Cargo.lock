@@ -5369,10 +5369,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "zerorgb-ram"
+version = "0.1.0"
+dependencies = [
+ "crc",
+ "tracing",
+ "zerorgb-core",
+ "zerorgb-transport",
+]
+
+[[package]]
 name = "zerorgb-runtime"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "clap",
  "crossbeam-channel",
  "directories",
  "image",
@@ -5381,11 +5392,13 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "zerorgb-api",
  "zerorgb-core",
  "zerorgb-display",
  "zerorgb-engine",
  "zerorgb-plugin-host",
+ "zerorgb-ram",
  "zerorgb-transport",
 ]
 
@@ -5394,9 +5407,12 @@ name = "zerorgb-transport"
 version = "0.1.0"
 dependencies = [
  "hidapi",
+ "libloading",
  "nusb",
  "parking_lot",
+ "serde",
  "tracing",
+ "windows-sys 0.61.2",
  "zerorgb-core",
  "zerorgb-nvapi-i2c",
 ]

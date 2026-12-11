@@ -10,6 +10,7 @@ pub mod wire;
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use zerorgb_core::color_correction::ColorCorrection;
 use zerorgb_core::device::{DeviceId, DeviceInfo};
 use zerorgb_core::display::DisplayState;
 use zerorgb_core::fan::FanPolicy;
@@ -70,6 +71,11 @@ pub enum Command {
         values: DeviceSettings,
         #[serde(default)]
         reset: Vec<String>,
+    },
+    /// Set per-device white balance / color temperature correction.
+    SetColorCorrection {
+        device: DeviceId,
+        correction: ColorCorrection,
     },
     /// Remove overrides (lighting, fan and display) under `target`.
     ClearOverrides { target: Target },
@@ -132,6 +138,9 @@ pub struct DeviceSnapshot {
     /// `default` applies).
     #[serde(default)]
     pub settings: DeviceSettings,
+    /// Per-device white balance / color temperature correction.
+    #[serde(default)]
+    pub color_correction: ColorCorrection,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -146,6 +155,9 @@ pub struct ZoneState {
     pub mode: LightingMode,
     /// True if `mode` comes from an override rather than the user layer.
     pub overridden: bool,
+    /// True when the active mode is a hardware effect without user colors (cannot be white-balanced).
+    #[serde(default)]
+    pub uncorrectable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -71,7 +71,7 @@ pub struct Manifest {
     /// file `<name>.luau` beside the entry script.
     #[serde(default)]
     pub modules: Vec<String>,
-    /// `"hid"`, `"usb"` and/or `"i2c"` (at least one). ("smbus" reserved.)
+    /// `"hid"`, `"usb"` and/or `"i2c"` (at least one). ("smbus" reserved; DRAM handled by zerorgb-ram.)
     #[serde(default)]
     pub permissions: Vec<String>,
     /// Raises the per-call time budget of `render` / `set_fan` / `read_*` for slow (for example

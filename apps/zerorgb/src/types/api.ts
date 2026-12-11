@@ -131,6 +131,13 @@ export interface DeviceInfo {
   max_fps: number;
 }
 
+export interface ColorCorrection {
+  temperature_k: number; // 2000..=10000
+  gain_r: number; // 0..=100
+  gain_g: number; // 0..=100
+  gain_b: number; // 0..=100
+}
+
 // ---- api ----
 export type Origin = "ui" | "cli" | "api" | "mqtt" | "open_rgb" | "internal";
 
@@ -151,6 +158,7 @@ export type Command =
   | { cmd: "set_display"; device: DeviceId; display: string; state: DisplayState; ttl_secs?: number | null }
   /** Merge `values` into the persisted ones; keys in `reset` return to their default. Recreates the driver. */
   | { cmd: "set_device_settings"; device: DeviceId; values?: DeviceSettings; reset?: string[] }
+  | { cmd: "set_color_correction"; device: DeviceId; correction: ColorCorrection }
   | { cmd: "clear_overrides"; target: Target }
   | { cmd: "rescan" }
   | { cmd: "reload_plugins" };
@@ -166,6 +174,7 @@ export type DeviceStatus = { state: "online" } | { state: "error"; message: stri
 export interface ZoneState {
   mode: LightingMode;
   overridden: boolean;
+  uncorrectable?: boolean;
 }
 export interface FanState {
   policy: FanPolicy;
@@ -187,6 +196,7 @@ export interface DeviceSnapshot {
   displays: Record<string, DisplayStatus>;
   /** Values the user chose (absent key = the descriptor's default). */
   settings: DeviceSettings;
+  color_correction?: ColorCorrection;
 }
 
 export interface PluginSummary {

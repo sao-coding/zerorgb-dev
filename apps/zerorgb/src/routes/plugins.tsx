@@ -43,32 +43,34 @@ function PluginsPage() {
           </Button>
         }
       />
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-6">
-      {plugins.length === 0 && <p className="text-sm text-muted-foreground">{t("plugins.empty")}</p>}
-      {plugins.map((p) => (
-        <Card key={p.path} size="sm" className={p.error ? "ring-1 ring-destructive" : undefined}>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              {tp(p.id, "plugin.name", p.name || p.id)}
-              <span className="text-xs font-normal text-muted-foreground">v{p.version} · API {p.api}</span>
-              {p.error ? <Badge variant="destructive">{t("common.error")}</Badge> : <Badge variant="secondary">{t("plugins.loaded")}</Badge>}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-1 text-xs text-muted-foreground">
-            {p.error && <p className="text-destructive">{p.error}</p>}
-            <p className="font-mono break-all">{p.path}</p>
-            {p.permissions.length > 0 && (
-              <div className="flex flex-wrap gap-1">
-                {p.permissions.map((perm) => (
-                  <Badge key={perm} variant="outline">
-                    {perm}
-                  </Badge>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      ))}
+      <div className="flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-6">
+          {plugins.length === 0 && <p className="text-sm text-muted-foreground">{t("plugins.empty")}</p>}
+          {plugins.map((p) => (
+            <Card key={p.path} size="sm" className={p.error ? "ring-1 ring-destructive" : undefined}>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  {tp(p.id, "plugin.name", p.name || p.id)}
+                  <span className="text-xs font-normal text-muted-foreground">v{p.version} · API {p.api}</span>
+                  {p.error ? <Badge variant="destructive">{t("common.error")}</Badge> : <Badge variant="secondary">{t("plugins.loaded")}</Badge>}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-1 text-xs text-muted-foreground">
+                {p.error && <p className="text-destructive">{p.error}</p>}
+                <p className="font-mono break-all">{p.path}</p>
+                {p.permissions.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {p.permissions.map((perm) => (
+                      <Badge key={perm} variant="outline">
+                        {perm}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       </div>
     </>
   );

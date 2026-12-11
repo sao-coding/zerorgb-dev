@@ -9,7 +9,11 @@
     "loading": "Loading…"
   },
   "nav": {
+    "primary": "Primary navigation",
     "overview": "Overview",
+    "lighting": "Lighting",
+    "fans": "Fans",
+    "displays": "Displays",
     "profiles": "Profiles",
     "plugins": "Plugins",
     "settings": "Settings",
@@ -22,9 +26,19 @@
   "switcher": {
     "label": "Profile",
     "none": "No profile applied",
+    "noneShort": "None",
     "empty": "No saved profiles",
     "saveNew": "Save as new profile…",
-    "manage": "Manage profiles…"
+    "manage": "Manage…"
+  },
+  "workspace": {
+    "allDevices": "All devices",
+    "allFans": "All fans",
+    "selectAll": "Select all",
+    "clear": "Clear",
+    "selectHint": "Click cards above to select (multi-select supported)",
+    "nameSeparator": ", ",
+    "resizeSidebar": "Resize device list"
   },
   "nameDialog": {
     "description": "Enter a profile name.",
@@ -123,6 +137,12 @@
     "notFoundHint": "This device no longer exists or has been disconnected.",
     "back": "Overview",
     "noFeatures": "This device has no controllable features.",
+    "detailsAria": "{{name}} details",
+    "category": {
+      "lighting": "Lighting",
+      "fan": "Fan",
+      "display": "Display"
+    },
     "tabs": {
       "lighting": "Lighting",
       "fans": "Fans",
@@ -130,13 +150,41 @@
       "settings": "Device settings"
     }
   },
+  "deviceDetail": {
+    "filterLabel": "Feature filter",
+    "tabs": { "all": "All" },
+    "zones": "Lighting zones",
+    "editInLighting": "Edit in Lighting",
+    "editInFans": "Edit in Fans",
+    "editInDisplays": "Edit in Displays",
+    "colorCorrection": "Color correction",
+    "whiteOutput": "White output",
+    "colorCorrectionHint": "Applies only to this device; built-in hardware effects are not corrected.",
+    "displaySpec": "Spec",
+    "hardwareInfo": "Hardware info",
+    "vendor": "Vendor",
+    "pluginId": "Plugin",
+    "maxFps": "Max FPS",
+    "deviceId": "Device ID",
+    "copyId": "Copy device ID"
+  },
   "lighting": {
     "mode": "Lighting mode",
     "off": "Off",
     "static": "Static",
     "effect": "Effect",
+    "hwBuiltin": "Hardware",
+    "direct": "Direct",
+    "hue": "Hue",
     "noEffects": "No effects available",
-    "offHint": "Lighting is off for this zone. Choose \"Static\" or \"Effect\" to turn it on.",
+    "noDevices": "No lighting-capable devices found.",
+    "applyAllSubtitle_one": "Changes apply to {{count}} device",
+    "applyAllSubtitle_other": "Changes apply to {{count}} devices",
+    "wholeDevice": "Whole device",
+    "targetScope": "Target scope",
+    "dockTitle_one": "Editing {{count}} device",
+    "dockTitle_other": "Editing {{count}} devices",
+    "offHint": "Lighting is off. Choose \"Static\" or \"Effect\" to turn it on.",
     "color": "Color",
     "staticColor": "Static color",
     "softwareEffects": "Software effects",
@@ -154,7 +202,18 @@
     "syncAll": "Applies to {{count}} zones",
     "syncAllLong": "Changes apply to all {{count}} zones of this device.",
     "noZones": "This device has no lighting zones",
-    "previewApprox": "The effect preview is approximate; the device shows the real result."
+    "previewApprox": "The effect preview is approximate; the device shows the real result.",
+    "whiteBalance": {
+      "title": "White balance",
+      "description": "Adjust color temperature and per-channel gain to correct LED tint.",
+      "temperature": "Color temperature",
+      "mixed": "(Mixed)",
+      "gainR": "Red gain (R)",
+      "gainG": "Green gain (G)",
+      "gainB": "Blue gain (B)",
+      "reset": "Reset",
+      "uncorrectableHint": "This hardware effect generates colors on the device, so white balance cannot be applied."
+    }
   },
   "effect": {
     "static": { "name": "Static" },
@@ -172,7 +231,16 @@
     "use": "Use {{value}}"
   },
   "fans": {
-    "empty": "This device has no fan channels",
+    "empty": "No fan channels found",
+    "channelCount_one": "{{count}} fan",
+    "channelCount_other": "{{count}} fans",
+    "applyAllSubtitle_one": "Changes apply to {{count}} fan",
+    "applyAllSubtitle_other": "Changes apply to {{count}} fans",
+    "liveStatus": "Live status",
+    "temperatureSensors": "Temperature sensors",
+    "dockTitle_one": "Editing {{count}} fan",
+    "dockTitle_other": "Editing {{count}} fans",
+    "mode": "Fan mode",
     "pump": "Pump",
     "applyAllLabel": "Apply this setting to all channels",
     "applyAllTip": "Apply to all channels (except pumps)",
@@ -182,12 +250,18 @@
     "pumpWarning": "Do not set a low speed on a pump, or cooling may be insufficient.",
     "modeLabel": "{{name}} control mode",
     "hardware": "Hardware",
-    "fixed": "Fixed speed",
-    "curve": "Temperature curve",
+    "fixed": "Fixed",
+    "curve": "Curve",
+    "fixedShort": "Fixed",
+    "curveShort": "Curve",
     "hardwareHint": "The device hardware decides the speed.",
+    "hardwareDockHint": "Controlled by the device or motherboard firmware; ZeroRGB sends no speed commands.",
     "fixedSpeed": "Fixed speed",
     "minHint": "This channel's minimum is {{min}}%.",
     "sensor": "Temperature source",
+    "fallbackPercent": "Fallback speed",
+    "hysteresisC": "Hysteresis",
+    "noCommonSensors": "Selected fans share no common temperature source.",
     "history": "Recent speed history",
     "curveEditor": {
       "aria": "Fan curve: temperature on the horizontal axis, speed percent on the vertical axis",
@@ -197,7 +271,17 @@
     }
   },
   "displays": {
-    "empty": "This device has no displays",
+    "empty": "No displays found",
+    "displayCount_one": "{{count}} display",
+    "displayCount_other": "{{count}} displays",
+    "applyAllSubtitle_one": "Changes apply to {{count}} display",
+    "applyAllSubtitle_other": "Changes apply to {{count}} displays",
+    "orientation": "Orientation",
+    "orientationHint": "Adjust to match the display's physical mounting so content looks upright inside your case. The preview does not rotate.",
+    "dockTitle_one": "Editing {{count}} display",
+    "dockTitle_other": "Editing {{count}} displays",
+    "shapeCircle": "Circle",
+    "shapeRect": "Rectangle",
     "unsupportedFile": "Unsupported file type. Use PNG, JPEG or GIF.",
     "pickTitle": "Choose an image or animation",
     "pickFilter": "Images and animations",
@@ -208,6 +292,10 @@
     "chooseFile": "Choose file",
     "preview": "Display preview",
     "previewFailed": "Preview unavailable",
+    "fileMissing": "File not found",
+    "fileMissingHint": "This file was moved or deleted. Choose a new file to update the display.",
+    "fileTooLarge": "File is too large to preview.",
+    "mixedNotice": "Displays currently have different settings; applying a change updates all of them.",
     "previewInfo": "Preview: {{width}}×{{height}}{{shape}}, rotation {{rotation}}°",
     "circle": " (round)",
     "content": "Content",

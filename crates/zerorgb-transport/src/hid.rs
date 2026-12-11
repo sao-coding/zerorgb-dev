@@ -93,9 +93,38 @@ impl HidDevice for HidApiDevice {
     }
 }
 
-/// Maps a hidapi error onto the shared error type. hidapi only exposes messages,
-/// so the "device is gone" case is detected by best-effort keyword matching.
+/// Maps a hidapi error onto the shared error type. Checks OS error codes first so localized
+/// messages (e.g. non-English Windows) still report `Error::Disconnected`, then falls back to
+/// best-effort keyword matching.
 fn map_hid_error(err: &hidapi::HidError) -> Error {
+    if let hidapi::HidError::IoError { error } = err {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            return Error::Disconnected;
+        }
+        #[cfg(windows)]
+        if matches!(
+            error.raw_os_error(),
+            Some(
+                2      // ERROR_FILE_NOT_FOUND
+                | 31   // ERROR_GEN_FAILURE
+                | 433  // ERROR_NO_SUCH_DEVICE
+                | 1167 // ERROR_DEVICE_NOT_CONNECTED
+            )
+        ) {
+            return Error::Disconnected;
+        }
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if matches!(
+            error.raw_os_error(),
+            Some(
+                5    // EIO
+                | 6  // ENXIO
+                | 19 // ENODEV
+            )
+        ) {
+            return Error::Disconnected;
+        }
+    }
     let msg = err.to_string();
     let lower = msg.to_ascii_lowercase();
     const GONE_HINTS: [&str; 5] = [
@@ -109,5 +138,47 @@ fn map_hid_error(err: &hidapi::HidError) -> Error {
         Error::Disconnected
     } else {
         Error::Transport(msg)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_raw_os_disconnect_codes_map_regardless_of_locale() {
+        for code in [1167, 31, 433, 2] {
+            let err = hidapi::HidError::IoError {
+                error: std::io::Error::from_raw_os_error(code),
+            };
+            assert!(
+                matches!(map_hid_error(&err), Error::Disconnected),
+                "os error {code} ({err}) should map to Error::Disconnected"
+            );
+        }
+        // Non-disconnect OS error (ERROR_ACCESS_DENIED = 5) remains Transport.
+        let denied = hidapi::HidError::IoError {
+            error: std::io::Error::from_raw_os_error(5),
+        };
+        assert!(matches!(map_hid_error(&denied), Error::Transport(_)));
+    }
+
+    #[test]
+    fn non_english_io_error_and_english_fallback_mapping() {
+        let localized_not_found = hidapi::HidError::IoError {
+            error: std::io::Error::new(std::io::ErrorKind::NotFound, "裝置未連線。 (os error 1167)"),
+        };
+        assert!(matches!(map_hid_error(&localized_not_found), Error::Disconnected));
+
+        let localized_other = hidapi::HidError::IoError {
+            error: std::io::Error::other("資料傳輸逾時"),
+        };
+        assert!(matches!(map_hid_error(&localized_other), Error::Transport(_)));
+
+        let hint = hidapi::HidError::HidApiError {
+            message: "The device is not connected.".into(),
+        };
+        assert!(matches!(map_hid_error(&hint), Error::Disconnected));
     }
 }

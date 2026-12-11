@@ -3,8 +3,8 @@ import { useTranslation } from "react-i18next";
 import type { CurvePoint } from "@/types/api";
 
 const W = 420;
-const H = 220;
-const PAD = { l: 34, r: 12, t: 12, b: 26 };
+const H = 200;
+const PAD = { l: 34, r: 12, t: 12, b: 24 };
 const T_MIN = 20;
 const T_MAX = 100;
 const GAP = 1;
@@ -17,10 +17,14 @@ const yOf = (p: number) => PAD.t + (1 - p / 100) * (H - PAD.t - PAD.b);
 export function FanCurveEditor({
   points,
   minPercent,
+  currentTemp,
+  disabled,
   onChange,
 }: {
   points: CurvePoint[];
   minPercent: number;
+  currentTemp?: number;
+  disabled?: boolean;
   onChange: (p: CurvePoint[]) => void;
 }) {
   const { t } = useTranslation();
@@ -28,6 +32,7 @@ export function FanCurveEditor({
   const [active, setActive] = useState<number | null>(null);
 
   const move = (i: number, temp: number, pct: number) => {
+    if (disabled) return;
     const lo = i > 0 ? points[i - 1].temp_c + GAP : T_MIN;
     const hi = i < points.length - 1 ? points[i + 1].temp_c - GAP : T_MAX;
     const next = points.map((p, j) =>
@@ -47,7 +52,7 @@ export function FanCurveEditor({
   };
 
   const remove = (i: number) => {
-    if (points.length <= 2) return;
+    if (disabled || points.length <= 2) return;
     onChange(points.filter((_, j) => j !== i));
     setActive(null);
   };
@@ -61,14 +66,17 @@ export function FanCurveEditor({
       <svg
         ref={svg}
         viewBox={`0 0 ${W} ${H}`}
-        className="w-full touch-none rounded-lg bg-muted/40 select-none"
+        className="w-full touch-none rounded-lg border border-border bg-sidebar select-none"
         role="group"
         aria-label={t("fans.curveEditor.aria")}
         onDoubleClick={(e) => {
+          if (disabled) return;
           const { temp, pct } = fromEvent(e);
-          const t = Math.round(clamp(temp, T_MIN, T_MAX));
-          if (points.some((p) => Math.abs(p.temp_c - t) < GAP + 1)) return;
-          const next = [...points, { temp_c: t, percent: Math.round(clamp(pct, minPercent, 100)) }].sort((a, b) => a.temp_c - b.temp_c);
+          const tempRounded = Math.round(clamp(temp, T_MIN, T_MAX));
+          if (points.some((p) => Math.abs(p.temp_c - tempRounded) < GAP + 1)) return;
+          const next = [...points, { temp_c: tempRounded, percent: Math.round(clamp(pct, minPercent, 100)) }].sort(
+            (a, b) => a.temp_c - b.temp_c,
+          );
           onChange(next);
         }}
       >
@@ -80,40 +88,55 @@ export function FanCurveEditor({
             </text>
           </g>
         ))}
-        {[20, 40, 60, 80, 100].map((t) => (
-          <text key={t} x={xOf(t)} y={H - 8} textAnchor="middle" className="fill-muted-foreground text-[9px]">
-            {t}°
+        {[20, 40, 60, 80, 100].map((temp) => (
+          <text key={temp} x={xOf(temp)} y={H - 7} textAnchor="middle" className="fill-muted-foreground text-[9px]">
+            {temp}°
           </text>
         ))}
-        {/* flat extensions beyond the first / last point */}
-        <polyline
-          points={`${xOf(T_MIN)},${yOf(first.percent)} ${path} ${xOf(T_MAX)},${yOf(last.percent)}`}
-          fill="none"
-          className="stroke-primary"
-          strokeWidth={2}
-          strokeLinejoin="round"
-        />
+
+        {currentTemp !== undefined && currentTemp >= T_MIN && currentTemp <= T_MAX && (
+          <line
+            x1={xOf(currentTemp)}
+            x2={xOf(currentTemp)}
+            y1={PAD.t}
+            y2={H - PAD.b}
+            stroke="#8AB8FF"
+            strokeWidth={1.5}
+            strokeDasharray="4 3"
+          />
+        )}
+
+        {first && last && (
+          <polyline
+            points={`${xOf(T_MIN)},${yOf(first.percent)} ${path} ${xOf(T_MAX)},${yOf(last.percent)}`}
+            fill="none"
+            className="stroke-foreground"
+            strokeWidth={2}
+            strokeLinejoin="round"
+          />
+        )}
         {points.map((p, i) => (
           <circle
             key={i}
             cx={xOf(p.temp_c)}
             cy={yOf(p.percent)}
-            r={active === i ? 7 : 5.5}
-            tabIndex={0}
+            r={active === i ? 6.5 : 5}
+            tabIndex={disabled ? -1 : 0}
             role="slider"
             aria-label={t("fans.curveEditor.point", { n: i + 1 })}
             aria-valuemin={T_MIN}
             aria-valuemax={T_MAX}
             aria-valuenow={p.temp_c}
             aria-valuetext={t("fans.curveEditor.pointValue", { temp: p.temp_c, percent: p.percent })}
-            className="cursor-grab fill-background stroke-primary outline-none focus-visible:stroke-ring active:cursor-grabbing"
-            strokeWidth={2.5}
+            className="cursor-grab fill-sidebar stroke-foreground outline-none focus-visible:stroke-ring active:cursor-grabbing"
+            strokeWidth={2}
             onPointerDown={(e) => {
+              if (disabled) return;
               e.currentTarget.setPointerCapture(e.pointerId);
               setActive(i);
             }}
             onPointerMove={(e) => {
-              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+              if (disabled || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
               const { temp, pct } = fromEvent(e);
               move(i, temp, pct);
             }}
@@ -125,6 +148,7 @@ export function FanCurveEditor({
             onFocus={() => setActive(i)}
             onBlur={() => setActive(null)}
             onKeyDown={(e) => {
+              if (disabled) return;
               const step = e.shiftKey ? 5 : 1;
               if (e.key === "ArrowLeft") move(i, p.temp_c - step, p.percent);
               else if (e.key === "ArrowRight") move(i, p.temp_c + step, p.percent);
@@ -139,7 +163,7 @@ export function FanCurveEditor({
         {active !== null && points[active] && (
           <text
             x={clamp(xOf(points[active].temp_c), 40, W - 40)}
-            y={yOf(points[active].percent) - 12}
+            y={yOf(points[active].percent) - 10}
             textAnchor="middle"
             className="fill-foreground text-[10px] font-medium"
           >

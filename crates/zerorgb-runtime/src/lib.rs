@@ -47,7 +47,11 @@ use zerorgb_api::{
 use zerorgb_core::device::{DeviceId, DeviceInfo, HARDWARE_EFFECT_PREFIX};
 use zerorgb_core::fan::FanPolicy;
 use zerorgb_core::lighting::LightingMode;
-use zerorgb_core::transport::{HidBackend, I2cBackend, TransportHandle, TransportInfo, UsbBackend};
+use zerorgb_core::transport::{
+    HidBackend, HidDevice, HidDeviceInfo, I2cBackend, I2cBusInfo, I2cDevice, TransportHandle,
+    TransportInfo, UsbBackend, UsbDevice, UsbDeviceInfo,
+};
+use zerorgb_transport::SmbusBackend;
 use zerorgb_core::{ClaimPlan, DeviceDriver, DriverFactory, Error, OpenedEndpoint};
 
 const SCAN_INTERVAL: Duration = Duration::from_secs(3);
@@ -76,6 +80,8 @@ pub struct RuntimeConfig {
     pub enable_usb: bool,
     /// Enumerate GPU I2C buses via NvAPI (needed by plugins with the `i2c` permission).
     pub enable_gpu_i2c: bool,
+    /// Enumerate motherboard SMBus via PawnIO for DDR4/DDR5 RAM RGB control (requires admin + PawnIO).
+    pub enable_smbus_ram: bool,
     /// Add the virtual demo device (0x1209:0x0001) — for development without hardware.
     pub enable_virtual_demo: bool,
 }
@@ -103,6 +109,7 @@ impl RuntimeConfig {
             enable_hidapi: true,
             enable_usb: true,
             enable_gpu_i2c: std::env::var("ZERORGB_GPU_I2C").map_or(true, |v| v != "0"),
+            enable_smbus_ram: std::env::var("ZERORGB_SMBUS_RAM").map_or(true, |v| v != "0"),
             enable_virtual_demo: std::env::var("ZERORGB_DEMO").is_ok_and(|v| v == "1"),
         }
     }
@@ -114,18 +121,106 @@ pub(crate) enum ManagerMsg {
     Reload,
     /// Settings of this device changed: restart its driver with the new values.
     Recreate(DeviceId),
+    /// System entering sleep: stop all drivers, flush state, and signal completion.
+    Suspend(Sender<()>),
+    /// System waking from sleep: resume scanning and rebuild drivers.
+    Resume,
+    /// Flush dirty user state to disk immediately.
+    Flush,
     Shutdown,
     Worker(WorkerNote),
+    SmbusDriver(u64, Box<dyn DeviceDriver>),
+    SmbusPermissionDenied(u64, String),
 }
 
 type PluginLoader = Box<dyn Fn() -> (Vec<Arc<dyn DriverFactory>>, Vec<PluginSummary>) + Send + Sync>;
 
 /// One claimed endpoint of a device: index into the manager's enumeration sources
-/// (HID backends first, then USB backends) and its backend path.
+/// (HID backends first, then USB, then I2C backends), its backend path, and a shared flag
+/// tripped when the opened handle observes `Error::Disconnected` (even if the plugin swallows it).
 #[derive(Debug, Clone)]
 struct ClaimedEndpoint {
     source: usize,
     path: String,
+    dead: Arc<AtomicBool>,
+}
+
+fn track_disconnect<T>(dead: &AtomicBool, res: zerorgb_core::Result<T>) -> zerorgb_core::Result<T> {
+    if matches!(res, Err(Error::Disconnected)) {
+        dead.store(true, Ordering::Relaxed);
+    }
+    res
+}
+
+struct TrackedHid {
+    inner: Box<dyn HidDevice>,
+    dead: Arc<AtomicBool>,
+}
+
+impl HidDevice for TrackedHid {
+    fn info(&self) -> &HidDeviceInfo {
+        self.inner.info()
+    }
+    fn write(&mut self, data: &[u8]) -> zerorgb_core::Result<usize> {
+        track_disconnect(&self.dead, self.inner.write(data))
+    }
+    fn send_feature_report(&mut self, data: &[u8]) -> zerorgb_core::Result<()> {
+        track_disconnect(&self.dead, self.inner.send_feature_report(data))
+    }
+    fn get_feature_report(&mut self, buf: &mut [u8]) -> zerorgb_core::Result<usize> {
+        track_disconnect(&self.dead, self.inner.get_feature_report(buf))
+    }
+    fn read_timeout(&mut self, buf: &mut [u8], timeout_ms: i32) -> zerorgb_core::Result<usize> {
+        track_disconnect(&self.dead, self.inner.read_timeout(buf, timeout_ms))
+    }
+}
+
+struct TrackedUsb {
+    inner: Box<dyn UsbDevice>,
+    dead: Arc<AtomicBool>,
+}
+
+impl UsbDevice for TrackedUsb {
+    fn info(&self) -> &UsbDeviceInfo {
+        self.inner.info()
+    }
+    fn interface_number(&self) -> u8 {
+        self.inner.interface_number()
+    }
+    fn write_endpoint(&mut self, endpoint: u8, data: &[u8], timeout_ms: u32) -> zerorgb_core::Result<usize> {
+        track_disconnect(&self.dead, self.inner.write_endpoint(endpoint, data, timeout_ms))
+    }
+    fn read_endpoint(&mut self, endpoint: u8, buf: &mut [u8], timeout_ms: u32) -> zerorgb_core::Result<usize> {
+        track_disconnect(&self.dead, self.inner.read_endpoint(endpoint, buf, timeout_ms))
+    }
+}
+
+struct TrackedI2c {
+    inner: Box<dyn I2cDevice>,
+    dead: Arc<AtomicBool>,
+}
+
+impl I2cDevice for TrackedI2c {
+    fn info(&self) -> &I2cBusInfo {
+        self.inner.info()
+    }
+    fn address(&self) -> u8 {
+        self.inner.address()
+    }
+    fn write(&mut self, reg: Option<u8>, data: &[u8]) -> zerorgb_core::Result<()> {
+        track_disconnect(&self.dead, self.inner.write(reg, data))
+    }
+    fn read(&mut self, reg: Option<u8>, buf: &mut [u8]) -> zerorgb_core::Result<()> {
+        track_disconnect(&self.dead, self.inner.read(reg, buf))
+    }
+}
+
+type OpenedPlan = Vec<(OpenedEndpoint, Arc<AtomicBool>)>;
+
+struct RecreatedDriver {
+    driver: Box<dyn DeviceDriver>,
+    info: DeviceInfo,
+    endpoints: Vec<ClaimedEndpoint>,
 }
 
 /// Handles of a freshly spawned device worker.
@@ -153,6 +248,7 @@ struct Inner {
     hid_backends: Vec<Arc<dyn HidBackend>>,
     usb_backends: Vec<Arc<dyn UsbBackend>>,
     i2c_backends: Vec<Arc<dyn I2cBackend>>,
+    smbus_backends: Vec<Arc<dyn SmbusBackend>>,
     factories: RwLock<Vec<Arc<dyn DriverFactory>>>,
     plugins: RwLock<Vec<PluginSummary>>,
     loader: Option<PluginLoader>,
@@ -204,7 +300,11 @@ impl Runtime {
         if config.enable_gpu_i2c {
             i2c_backends.push(Arc::new(zerorgb_transport::NvapiI2cBackend::new()));
         }
-        Self::start_inner(config, backends, usb_backends, i2c_backends, factories, summaries, Some(loader))
+        let mut smbus_backends: Vec<Arc<dyn SmbusBackend>> = Vec::new();
+        if config.enable_smbus_ram {
+            smbus_backends.push(Arc::new(zerorgb_transport::PawnioSmbusBackend::new()));
+        }
+        Self::start_inner(config, backends, usb_backends, i2c_backends, smbus_backends, factories, summaries, Some(loader))
     }
 
     /// Start with explicit backends and driver factories (embedding and tests).
@@ -216,7 +316,7 @@ impl Runtime {
         factories: Vec<Arc<dyn DriverFactory>>,
         plugin_summaries: Vec<PluginSummary>,
     ) -> anyhow::Result<Arc<Runtime>> {
-        Self::start_inner(config, backends, usb_backends, Vec::new(), factories, plugin_summaries, None)
+        Self::start_inner(config, backends, usb_backends, Vec::new(), Vec::new(), factories, plugin_summaries, None)
     }
 
     /// [`Runtime::start_with`] plus I2C backends.
@@ -228,14 +328,24 @@ impl Runtime {
         factories: Vec<Arc<dyn DriverFactory>>,
         plugin_summaries: Vec<PluginSummary>,
     ) -> anyhow::Result<Arc<Runtime>> {
-        Self::start_inner(config, backends, usb_backends, i2c_backends, factories, plugin_summaries, None)
+        Self::start_inner(config, backends, usb_backends, i2c_backends, Vec::new(), factories, plugin_summaries, None)
     }
 
+    /// [`Runtime::start_with`] plus SMBus backends (for RAM RGB tests).
+    pub fn start_with_smbus(
+        config: RuntimeConfig,
+        smbus_backends: Vec<Arc<dyn SmbusBackend>>,
+    ) -> anyhow::Result<Arc<Runtime>> {
+        Self::start_inner(config, Vec::new(), Vec::new(), Vec::new(), smbus_backends, Vec::new(), Vec::new(), None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn start_inner(
         config: RuntimeConfig,
         hid_backends: Vec<Arc<dyn HidBackend>>,
         usb_backends: Vec<Arc<dyn UsbBackend>>,
         i2c_backends: Vec<Arc<dyn I2cBackend>>,
+        smbus_backends: Vec<Arc<dyn SmbusBackend>>,
         factories: Vec<Arc<dyn DriverFactory>>,
         plugin_summaries: Vec<PluginSummary>,
         loader: Option<PluginLoader>,
@@ -248,6 +358,7 @@ impl Runtime {
             hid_backends,
             usb_backends,
             i2c_backends,
+            smbus_backends,
             factories: RwLock::new(factories),
             plugins: RwLock::new(plugin_summaries),
             loader,
@@ -264,6 +375,26 @@ impl Runtime {
         Ok(Arc::new(Runtime { inner, manager: Mutex::new(Some(handle)), stopped: AtomicBool::new(false) }))
     }
 
+    /// Stop all running drivers (releasing USB/HID handles) and flush state before system sleep.
+    /// Waits up to 2 seconds for drivers to finish shutting down.
+    pub fn suspend(&self) {
+        if self.stopped.load(Ordering::SeqCst) {
+            return;
+        }
+        let (ack_tx, ack_rx) = crossbeam_channel::bounded(1);
+        if self.inner.mgr_tx.send(ManagerMsg::Suspend(ack_tx)).is_ok() {
+            let _ = ack_rx.recv_timeout(Duration::from_secs(2));
+        }
+    }
+
+    /// Resume device scanning and recreate drivers after system wake. Idempotent.
+    pub fn resume(&self) {
+        if self.stopped.load(Ordering::SeqCst) {
+            return;
+        }
+        let _ = self.inner.mgr_tx.send(ManagerMsg::Resume);
+    }
+
     /// Stop loops, call `shutdown()` on every driver, flush state. Idempotent.
     pub fn shutdown(&self) {
         if self.stopped.swap(true, Ordering::SeqCst) {
@@ -277,6 +408,9 @@ impl Runtime {
         }
         // Also done by the manager on exit; repeated here in case it panicked.
         self.inner.stop_all_devices();
+        for b in &self.inner.smbus_backends {
+            b.release();
+        }
         self.inner.flush_state(true);
     }
 
@@ -372,13 +506,14 @@ impl Inner {
         }
     }
 
-    /// Write the user layer if it is dirty (and debounced, unless `force`).
+    /// Write the user layer if it is dirty (and debounced, unless `force` or `dirty_immediate`).
     fn flush_state(&self, force: bool) {
         let snapshot = {
             let mut st = self.state.lock();
             match st.dirty_since {
-                Some(t) if force || t.elapsed() >= PERSIST_DEBOUNCE => {
+                Some(t) if force || st.dirty_immediate || t.elapsed() >= PERSIST_DEBOUNCE => {
                     st.dirty_since = None;
+                    st.dirty_immediate = false;
                     st.user.clone()
                 }
                 _ => return,
@@ -489,7 +624,11 @@ impl ControlPlane for Runtime {
                 }
                 let mut state = inner.state.lock();
                 state.set_display(&device, &display, display_state, ttl_secs, now);
+                let flush_now = state.dirty_immediate;
                 inner.push_and_emit(&devices, &state, &[device]);
+                if flush_now {
+                    let _ = inner.mgr_tx.send(ManagerMsg::Flush);
+                }
             }
             Command::SetDeviceSettings { device, values, reset } => {
                 {
@@ -520,6 +659,16 @@ impl ControlPlane for Runtime {
                     state.set_settings(&device, merged, now);
                 }
                 let _ = inner.mgr_tx.send(ManagerMsg::Recreate(device));
+            }
+            Command::SetColorCorrection { device, correction } => {
+                correction.validate().map_err(|e| invalid(e.to_string()))?;
+                let devices = inner.devices.read();
+                if !devices.contains_key(&device) {
+                    return Err(not_found(format!("no such device: {device}")));
+                }
+                let mut state = inner.state.lock();
+                state.set_color_correction(&device, correction, now);
+                inner.push_and_emit(&devices, &state, &[device]);
             }
             Command::ClearOverrides { target } => {
                 let devices = inner.devices.read();
@@ -594,6 +743,19 @@ struct Manager {
     replan_due: Option<Instant>,
     /// Re-plans that failed to open or create: device -> (plan, failures, not retried before).
     replan_failed: HashMap<DeviceId, (Vec<PlanKey>, u32, Instant)>,
+    /// First scan timestamp at which a running device was observed holding a dead endpoint handle
+    /// whose path is still enumerated (same-port ABA re-enumeration debounce).
+    dead_since: HashMap<DeviceId, Instant>,
+    /// True between `Suspend` and `Resume`: suppresses scans so handles stay released during sleep.
+    suspended: bool,
+    /// SMBus RAM scan has run in the current session (reset on reload/resume).
+    smbus_scanned: bool,
+    /// Optional delay after wake before touching SMBus (DDR5 / SMBus settle window).
+    smbus_ready_at: Option<Instant>,
+    /// PermissionDenied already alerted for SMBus.
+    smbus_denied: bool,
+    /// Monotonic generation to discard stale background SMBus scan results across suspend/reload.
+    smbus_epoch: Arc<std::sync::atomic::AtomicU64>,
 }
 
 /// Identity of one planned endpoint: (role, path, USB interface, I2C address).
@@ -623,14 +785,31 @@ impl Manager {
             last_change: Instant::now(),
             replan_due: None,
             replan_failed: HashMap::new(),
+            dead_since: HashMap::new(),
+            suspended: false,
+            smbus_scanned: false,
+            smbus_ready_at: None,
+            smbus_denied: false,
+            smbus_epoch: Arc::new(std::sync::atomic::AtomicU64::new(0)),
         }
     }
 
     fn run(mut self, rx: crossbeam_channel::Receiver<ManagerMsg>) {
+        // Start SMBus RAM detection on its own thread immediately so it runs concurrently
+        // with the initial USB/HID scan on this manager thread.
+        self.scan_smbus_ram();
         let mut next_scan = Instant::now();
         loop {
             let now = Instant::now();
-            let wait = next_scan.saturating_duration_since(now).min(MANAGER_TICK);
+            let wait = if self.suspended {
+                MANAGER_TICK
+            } else {
+                let mut w = next_scan.saturating_duration_since(now).min(MANAGER_TICK);
+                if let Some(ready_at) = self.smbus_ready_at {
+                    w = w.min(ready_at.saturating_duration_since(now));
+                }
+                w
+            };
             match rx.recv_timeout(wait) {
                 Ok(ManagerMsg::Rescan) => next_scan = Instant::now(),
                 Ok(ManagerMsg::Reload) => {
@@ -638,9 +817,62 @@ impl Manager {
                     next_scan = Instant::now();
                 }
                 Ok(ManagerMsg::Recreate(id)) => {
-                    self.recreate(&id, None);
+                    if !self.suspended {
+                        self.recreate(&id, None);
+                    }
                 }
+                Ok(ManagerMsg::Suspend(ack)) => {
+                    if !self.suspended {
+                        self.suspended = true;
+                        self.smbus_epoch.fetch_add(1, Ordering::Relaxed);
+                        self.inner.stop_all_devices();
+                        for b in &self.inner.smbus_backends {
+                            b.release();
+                        }
+                        self.smbus_scanned = false;
+                        self.smbus_ready_at = None;
+                        self.replan_due = None;
+                        self.dead_since.clear();
+                    }
+                    self.inner.flush_state(true);
+                    let _ = ack.send(());
+                }
+                Ok(ManagerMsg::Resume) => {
+                    self.backoff.clear();
+                    self.denied.clear();
+                    self.replan_failed.clear();
+                    self.smbus_denied = false;
+                    if self.suspended {
+                        self.suspended = false;
+                        self.dead_since.clear();
+                        self.last_paths.clear();
+                        self.last_change = Instant::now();
+                        self.smbus_scanned = false;
+                        self.smbus_ready_at = Some(Instant::now() + Duration::from_secs(3));
+                    }
+                    next_scan = Instant::now();
+                }
+                Ok(ManagerMsg::Flush) => {}
                 Ok(ManagerMsg::Shutdown) | Err(RecvTimeoutError::Disconnected) => break,
+                Ok(ManagerMsg::SmbusDriver(epoch, drv)) => {
+                    if !self.suspended && epoch == self.smbus_epoch.load(Ordering::Relaxed) {
+                        self.smbus_denied = false;
+                        let _ = self.add_device(ClaimPlan { endpoints: Vec::new() }, Vec::new(), drv);
+                    }
+                }
+                Ok(ManagerMsg::SmbusPermissionDenied(epoch, msg)) => {
+                    if !self.suspended
+                        && epoch == self.smbus_epoch.load(Ordering::Relaxed)
+                        && !self.smbus_denied
+                    {
+                        self.smbus_denied = true;
+                        tracing::warn!("SMBus RAM detection requires administrator privileges: {msg}");
+                        self.inner.emit(Event::Alert {
+                            level: AlertLevel::Warning,
+                            message: "RAM RGB control via PawnIO requires administrator privileges".into(),
+                        });
+                    }
+                }
                 Ok(ManagerMsg::Worker(WorkerNote::StatusChanged(id))) => {
                     if let Some(snap) = self.inner.snapshot_of(&id) {
                         self.inner.emit(Event::StateChanged(snap));
@@ -656,7 +888,10 @@ impl Manager {
             }
 
             let now = Instant::now();
-            if now >= next_scan {
+            if !self.suspended && self.smbus_ready_at.is_some_and(|t| now >= t) {
+                self.scan_smbus_ram();
+            }
+            if !self.suspended && now >= next_scan {
                 if catch_unwind(AssertUnwindSafe(|| self.scan())).is_err() {
                     tracing::error!("device scan panicked");
                 }
@@ -669,6 +904,10 @@ impl Manager {
             self.inner.flush_state(false);
         }
         self.inner.stop_all_devices();
+        self.smbus_epoch.fetch_add(1, Ordering::Relaxed);
+        for b in &self.inner.smbus_backends {
+            b.release();
+        }
         self.inner.flush_state(true);
     }
 
@@ -689,6 +928,12 @@ impl Manager {
         };
         // Drivers belong to the old plugin instances: stop them all first.
         self.inner.stop_all_devices();
+        self.smbus_epoch.fetch_add(1, Ordering::Relaxed);
+        for b in &self.inner.smbus_backends {
+            b.release();
+        }
+        self.smbus_scanned = false;
+        self.smbus_denied = false;
         let (factories, summaries) = loader();
         tracing::info!("reloaded {} plugin(s)", summaries.len());
         *self.inner.factories.write() = factories;
@@ -797,17 +1042,21 @@ impl Manager {
                     continue;
                 }
             };
-            let opened = match self.open_plan(&plan, &all) {
+            let opened_with_dead = match self.open_plan(&plan, &all) {
                 Ok(o) => o,
                 Err((failing, e)) => {
                     self.fail(path, factory.id(), &failing, &e);
                     continue;
                 }
             };
-            let sources: Vec<ClaimedEndpoint> = opened
-                .iter()
-                .map(|o| ClaimedEndpoint { source: source_of(&all, o.info.path()), path: o.info.path().to_owned() })
-                .collect();
+            let (opened, sources): (Vec<OpenedEndpoint>, Vec<ClaimedEndpoint>) = opened_with_dead
+                .into_iter()
+                .map(|(o, dead)| {
+                    let ep_path = o.info.path().to_owned();
+                    let ep = ClaimedEndpoint { source: source_of(&all, &ep_path), path: ep_path, dead };
+                    (o, ep)
+                })
+                .unzip();
             let settings = catch_unwind(AssertUnwindSafe(|| factory.device_id(&plan)))
                 .map(|id| inner.state.lock().settings_of(&id))
                 .unwrap_or_default();
@@ -825,6 +1074,57 @@ impl Manager {
         }
 
         self.replan_companions(&present, &all);
+        self.scan_smbus_ram();
+    }
+
+    fn scan_smbus_ram(&mut self) {
+        if self.smbus_scanned || self.inner.smbus_backends.is_empty() {
+            return;
+        }
+        if let Some(ready_at) = self.smbus_ready_at {
+            if Instant::now() < ready_at {
+                return;
+            }
+            self.smbus_ready_at = None;
+        }
+        self.smbus_scanned = true;
+        let epoch = self.smbus_epoch.fetch_add(1, Ordering::Relaxed) + 1;
+        let epoch_ref = Arc::clone(&self.smbus_epoch);
+        let backends = self.inner.smbus_backends.clone();
+        let manager_tx = self.inner.mgr_tx.clone();
+        if let Err(e) = std::thread::Builder::new()
+            .name("zerorgb-smbus-detect".into())
+            .spawn(move || {
+                for b in backends {
+                    if epoch_ref.load(Ordering::Relaxed) != epoch {
+                        return;
+                    }
+                    match guarded(|| b.enumerate()) {
+                        Ok(buses) => {
+                            zerorgb_ram::detect_ram_drivers_streaming(&buses, &mut |drv| {
+                                if epoch_ref.load(Ordering::Relaxed) == epoch {
+                                    let _ = manager_tx.send(ManagerMsg::SmbusDriver(epoch, drv));
+                                }
+                            });
+                        }
+                        Err(Error::PermissionDenied(msg)) => {
+                            if epoch_ref.load(Ordering::Relaxed) == epoch {
+                                let _ = manager_tx
+                                    .send(ManagerMsg::SmbusPermissionDenied(epoch, msg));
+                            }
+                        }
+                        Err(Error::NotFound(msg)) => {
+                            tracing::info!("SMBus backend {} unavailable: {msg}", b.name());
+                        }
+                        Err(e) => {
+                            tracing::warn!("SMBus backend {} failed: {e}", b.name());
+                        }
+                    }
+                }
+            })
+        {
+            tracing::warn!("failed to spawn SMBus RAM detection thread: {e}");
+        }
     }
 
     /// Companion hot-plug. For every running device, ask its factory for a plan over the
@@ -850,6 +1150,7 @@ impl Manager {
             .map(|e| (e.info.id.clone(), e.plan.clone(), e.endpoints.clone(), e.info.plugin_id.clone()))
             .collect();
         self.replan_failed.retain(|id, _| running.iter().any(|(r, ..)| r == id));
+        self.dead_since.retain(|id, _| running.iter().any(|(r, ..)| r == id));
         self.replan_due = None;
         let listed = |path: &str| all.iter().any(|(_, i)| i.path() == path);
         let now = Instant::now();
@@ -863,6 +1164,13 @@ impl Manager {
             };
             let primary = &primary.1;
             let vanished = endpoints.iter().any(|ep| !listed(&ep.path));
+            let has_dead = endpoints.iter().any(|ep| ep.dead.load(Ordering::Relaxed) && listed(&ep.path));
+            let dead_at = if has_dead {
+                Some(*self.dead_since.entry(id.clone()).or_insert(now))
+            } else {
+                self.dead_since.remove(&id);
+                None
+            };
             let Some(factory) = factories.iter().find(|f| f.id() == plugin_id) else { continue };
             let others: HashSet<String> = inner
                 .devices
@@ -893,7 +1201,8 @@ impl Manager {
                 continue;
             };
             let key = plan_key(&new_plan);
-            if key == plan_key(&plan) {
+            let old_key = plan_key(&plan);
+            if key == old_key && !has_dead {
                 self.replan_failed.remove(&id);
                 continue;
             }
@@ -910,21 +1219,29 @@ impl Manager {
             if self.replan_failed.get(&id).is_some_and(|(k, _, until)| *k == key && now < *until) {
                 continue;
             }
-            let due = self.last_change + REPLAN_DEBOUNCE;
+            let change_at = dead_at.map_or(self.last_change, |t| self.last_change.max(t));
+            let due = change_at + REPLAN_DEBOUNCE;
             if now < due {
                 self.replan_due = Some(self.replan_due.map_or(due, |d| d.min(due)));
                 continue;
             }
-            let sources: Vec<ClaimedEndpoint> = new_plan
+            let sources: Vec<usize> = new_plan
                 .endpoints
                 .iter()
-                .map(|e| ClaimedEndpoint { source: source_of(all, e.info.path()), path: e.info.path().to_owned() })
+                .map(|e| source_of(all, e.info.path()))
                 .collect();
-            tracing::info!(
-                "{id}: companions changed ({} -> {} endpoints), recreating the driver",
-                plan.endpoints.len(),
-                new_plan.endpoints.len()
-            );
+            if has_dead && key == old_key {
+                tracing::info!(
+                    "{id}: endpoint disconnected in place ({} endpoints), recreating the driver",
+                    new_plan.endpoints.len()
+                );
+            } else {
+                tracing::info!(
+                    "{id}: companions changed ({} -> {} endpoints), recreating the driver",
+                    plan.endpoints.len(),
+                    new_plan.endpoints.len()
+                );
+            }
             if self.recreate(&id, Some((new_plan, sources))) {
                 self.replan_failed.remove(&id);
             } else {
@@ -944,7 +1261,7 @@ impl Manager {
         &mut self,
         plan: &ClaimPlan,
         all: &[(usize, TransportInfo)],
-    ) -> Result<Vec<OpenedEndpoint>, (String, Error)> {
+    ) -> Result<OpenedPlan, (String, Error)> {
         let inner = Arc::clone(&self.inner);
         let hid_count = inner.hid_backends.len();
         let usb_end = hid_count + inner.usb_backends.len();
@@ -954,25 +1271,35 @@ impl Manager {
             let Some(&(si, _)) = all.iter().find(|(_, i)| i.path() == path) else {
                 return Err((path.clone(), Error::NotFound(path)));
             };
+            let dead = Arc::new(AtomicBool::new(false));
             let handle = match &planned.info {
                 TransportInfo::Hid(info) if si < hid_count => {
                     let b = &inner.hid_backends[si];
-                    guarded(|| b.open(info)).map(TransportHandle::Hid)
+                    let dead = Arc::clone(&dead);
+                    guarded(|| b.open(info))
+                        .map(|d| TransportHandle::Hid(Box::new(TrackedHid { inner: d, dead })))
                 }
                 TransportInfo::Usb(info) if (hid_count..usb_end).contains(&si) => {
                     let b = &inner.usb_backends[si - hid_count];
-                    guarded(|| b.open(info, planned.usb_interface)).map(TransportHandle::Usb)
+                    let dead = Arc::clone(&dead);
+                    guarded(|| b.open(info, planned.usb_interface))
+                        .map(|d| TransportHandle::Usb(Box::new(TrackedUsb { inner: d, dead })))
                 }
                 TransportInfo::I2c(info) if si >= usb_end => {
                     let b = &inner.i2c_backends[si - usb_end];
-                    guarded(|| b.open(info, planned.i2c_address)).map(TransportHandle::I2c)
+                    let dead = Arc::clone(&dead);
+                    guarded(|| b.open(info, planned.i2c_address))
+                        .map(|d| TransportHandle::I2c(Box::new(TrackedI2c { inner: d, dead })))
                 }
                 _ => Err(Error::Other("endpoint kind does not match its backend".into())),
             };
             match handle {
                 Ok(handle) => {
                     self.denied.remove(&path);
-                    opened.push(OpenedEndpoint { role: planned.role.clone(), info: planned.info.clone(), handle });
+                    opened.push((
+                        OpenedEndpoint { role: planned.role.clone(), info: planned.info.clone(), handle },
+                        dead,
+                    ));
                 }
                 Err(e) => return Err((path, e)),
             }
@@ -1081,7 +1408,8 @@ impl Manager {
     /// again before giving up. If the device cannot be brought back at all it is removed and the
     /// regular scan retries with backoff. Returns false when `replacement` (or, for `None`, the
     /// same plan) could not be used.
-    fn recreate(&mut self, id: &DeviceId, replacement: Option<(ClaimPlan, Vec<ClaimedEndpoint>)>) -> bool {
+    fn recreate(&mut self, id: &DeviceId, replacement: Option<(ClaimPlan, Vec<usize>)>) -> bool {
+        self.dead_since.remove(id);
         let inner = Arc::clone(&self.inner);
         let taken = {
             let mut devices = inner.devices.write();
@@ -1094,21 +1422,46 @@ impl Manager {
                 tracing::error!("{id}: worker thread panicked");
             }
         }
+        let old_sources: Vec<usize> = old_endpoints.iter().map(|c| c.source).collect();
         let hot_plug = replacement.is_some();
         let factory = inner.factories.read().iter().find(|f| f.id() == plugin_id).cloned();
         let mut attempts = Vec::new();
+        let same_plan = match &replacement {
+            Some((new_plan, _)) => plan_key(new_plan) == plan_key(&old_plan),
+            None => false,
+        };
         if let Some(r) = replacement {
             attempts.push(r);
         }
-        attempts.push((old_plan, old_endpoints));
+        if !same_plan {
+            attempts.push((old_plan, old_sources));
+        }
         let mut first_ok = true;
         let mut last_err = None;
-        for (i, (plan, endpoints)) in attempts.into_iter().enumerate() {
-            let result = (|| -> Result<(Box<dyn DeviceDriver>, DeviceInfo), Error> {
+        let mut idx = 0;
+        while idx < attempts.len() {
+            let (plan, sources) = attempts[idx].clone();
+            let i = idx;
+            idx += 1;
+            let mut failing_companion: Option<String> = None;
+            let result = (|| -> Result<RecreatedDriver, Error> {
                 let factory = factory.clone().ok_or_else(|| Error::NotFound(format!("plugin {plugin_id}")))?;
                 let all: Vec<(usize, TransportInfo)> =
-                    plan.endpoints.iter().zip(&endpoints).map(|(p, c)| (c.source, p.info.clone())).collect();
-                let opened = self.open_plan(&plan, &all).map_err(|(_, e)| e)?;
+                    plan.endpoints.iter().zip(&sources).map(|(p, &si)| (si, p.info.clone())).collect();
+                let opened_with_dead = self.open_plan(&plan, &all).map_err(|(failing, e)| {
+                    if plan.endpoints.first().is_some_and(|primary| primary.info.path() != failing) {
+                        failing_companion = Some(failing);
+                    }
+                    e
+                })?;
+                let (opened, endpoints): (Vec<OpenedEndpoint>, Vec<ClaimedEndpoint>) = opened_with_dead
+                    .into_iter()
+                    .zip(&sources)
+                    .map(|((o, dead), &source)| {
+                        let path = o.info.path().to_owned();
+                        (o, ClaimedEndpoint { source, path, dead })
+                    })
+                    .unzip();
                 let settings = inner.state.lock().settings_of(id);
                 let driver = guarded(|| factory.create(opened, &settings))?;
                 let info = catch_unwind(AssertUnwindSafe(|| driver.info().clone()))
@@ -1116,10 +1469,10 @@ impl Manager {
                 if &info.id != id {
                     return Err(Error::Other(format!("device id changed from {id} to {}", info.id)));
                 }
-                Ok((driver, info))
+                Ok(RecreatedDriver { driver, info, endpoints })
             })();
             match result {
-                Ok((driver, info)) => {
+                Ok(RecreatedDriver { driver, info, endpoints }) => {
                     let mut devices = inner.devices.write();
                     let state = inner.state.lock();
                     let Some(SpawnedWorker { tx, telemetry, join, generation }) = self.spawn_worker(&info, driver, &state) else {
@@ -1145,7 +1498,42 @@ impl Manager {
                     return first_ok;
                 }
                 Err(e) => {
-                    if hot_plug && i == 0 {
+                    // When an in-place dead-handle recovery fails because an optional companion
+                    // cannot be reopened right away, fall back to a plan without that companion
+                    // so primary TX/RX control stays running while re-planning backs off.
+                    if hot_plug && idx == attempts.len() {
+                        if let (Some(bad_path), Some(factory), Some(primary)) =
+                            (&failing_companion, &factory, plan.endpoints.first())
+                        {
+                            let pool: Vec<TransportInfo> = plan
+                                .endpoints
+                                .iter()
+                                .filter(|ep| ep.info.path() != bad_path)
+                                .map(|ep| ep.info.clone())
+                                .collect();
+                            if let Ok(Some(fb_plan)) =
+                                catch_unwind(AssertUnwindSafe(|| factory.plan(&primary.info, &pool)))
+                            {
+                                if plan_is_sane(&fb_plan, &primary.info, &pool)
+                                    && attempts.iter().all(|(p, _)| plan_key(p) != plan_key(&fb_plan))
+                                {
+                                    let fb_sources: Vec<usize> = fb_plan
+                                        .endpoints
+                                        .iter()
+                                        .map(|ep| {
+                                            plan.endpoints
+                                                .iter()
+                                                .zip(&sources)
+                                                .find(|(p, _)| p.info.path() == ep.info.path())
+                                                .map_or(0, |(_, &s)| s)
+                                        })
+                                        .collect();
+                                    attempts.push((fb_plan, fb_sources));
+                                }
+                            }
+                        }
+                    }
+                    if hot_plug && i == 0 && idx < attempts.len() {
                         tracing::warn!("{id}: cannot use the changed companions: {e}; trying the previous endpoints");
                         inner.emit(Event::Alert {
                             level: AlertLevel::Warning,

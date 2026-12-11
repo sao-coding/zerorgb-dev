@@ -90,6 +90,8 @@ struct Log {
     /// Frames received by the screen "lcd".
     display_frames: Vec<EncodedImage>,
     brightness: Vec<u8>,
+    /// Next `set_display_brightness` fails with a transient plugin error.
+    fail_brightness_once: bool,
 }
 
 struct FakeDriver {
@@ -134,7 +136,15 @@ impl DeviceDriver for FakeDriver {
         Ok(())
     }
     fn set_display_brightness(&mut self, _display: &str, percent: u8) -> zerorgb_core::Result<()> {
-        self.log.lock().brightness.push(percent);
+        let mut log = self.log.lock();
+        if log.fail_brightness_once {
+            log.fail_brightness_once = false;
+            return Err(Error::Plugin {
+                plugin: "test.fake".into(),
+                message: "transient brightness failure".into(),
+            });
+        }
+        log.brightness.push(percent);
         Ok(())
     }
     fn shutdown(&mut self) {
@@ -327,6 +337,7 @@ fn start_usb(tag: &str, with_rx: bool) -> UsbHarness {
         enable_hidapi: false,
         enable_usb: false,
         enable_gpu_i2c: false,
+        enable_smbus_ram: false,
         enable_virtual_demo: false,
     };
     let rt = Runtime::start_with(
@@ -343,6 +354,7 @@ fn start_usb(tag: &str, with_rx: bool) -> UsbHarness {
 struct Harness {
     rt: Arc<Runtime>,
     backend: Arc<FakeBackend>,
+    factory: Arc<FakeFactory>,
     log: Arc<Mutex<Log>>,
     state_path: PathBuf,
 }
@@ -369,10 +381,18 @@ fn start_with_keepalive(state_path: PathBuf, plugged: &[&str], keepalive_ms: Opt
         enable_hidapi: false,
         enable_usb: false,
         enable_gpu_i2c: false,
+        enable_smbus_ram: false,
         enable_virtual_demo: false,
     };
-    let rt = Runtime::start_with(config, vec![backend.clone() as Arc<dyn HidBackend>], vec![], vec![factory], vec![]).unwrap();
-    Harness { rt, backend, log, state_path }
+    let rt = Runtime::start_with(
+        config,
+        vec![backend.clone() as Arc<dyn HidBackend>],
+        vec![],
+        vec![factory.clone() as Arc<dyn DriverFactory>],
+        vec![],
+    )
+    .unwrap();
+    Harness { rt, backend, factory, log, state_path }
 }
 
 fn wait_until(what: &str, timeout: Duration, mut f: impl FnMut() -> bool) {
@@ -988,6 +1008,69 @@ fn display_keepalive_resends_static_frame_and_state_survives_restart() {
     h.rt.shutdown();
 }
 
+#[test]
+fn display_media_gif_persists_and_restores_across_restart() {
+    let state_path = temp_state_path("disp-media-restart");
+    let gif = temp_file("disp-media-restart", "anim.gif");
+    {
+        use image::codecs::gif::{GifEncoder, Repeat};
+        let mut enc = GifEncoder::new(std::fs::File::create(&gif).unwrap());
+        enc.set_repeat(Repeat::Infinite).unwrap();
+        for c in [[250u8, 0, 0], [0, 250, 0], [0, 0, 250]] {
+            let img = image::RgbaImage::from_pixel(8, 8, image::Rgba([c[0], c[1], c[2], 255]));
+            enc.encode_frame(image::Frame::from_parts(img, 0, 0, image::Delay::from_numer_denom_ms(80, 1)))
+                .unwrap();
+        }
+    }
+    let want = DisplayState {
+        mode: DisplayMode::Media { path: gif.display().to_string(), fit: FitMode::Contain },
+        brightness: 65,
+        rotation: 90,
+    };
+
+    // Session 1: configure animated GIF; persisted right away and streamed to the driver.
+    {
+        let h = start(state_path.clone(), &["a"]);
+        wait_until("device", Duration::from_secs(5), || devices(&h.rt).len() == 1);
+        set_display(&h, want.clone(), None).unwrap();
+        wait_until("state file flushed immediately", Duration::from_secs(1), || h.state_path.exists());
+        wait_until("gif frames in session 1", Duration::from_secs(4), || {
+            let colors: Vec<_> = h.log.lock().display_frames.iter().filter_map(solid).collect();
+            colors.windows(4).any(|w| w[0] == w[3] && w[0] != w[1] && w[1] != w[2])
+        });
+        assert_eq!(devices(&h.rt)[0].displays["lcd"].state, want);
+        h.rt.shutdown();
+    }
+
+    // Session 2: restart on the same state_path; snapshot & driver both restore the GIF.
+    {
+        let h = start(state_path.clone(), &["a"]);
+        wait_until("device after restart", Duration::from_secs(5), || devices(&h.rt).len() == 1);
+        assert_eq!(devices(&h.rt)[0].displays["lcd"].state, want);
+        wait_until("gif frames restored after restart", Duration::from_secs(4), || {
+            let colors: Vec<_> = h.log.lock().display_frames.iter().filter_map(solid).collect();
+            colors.windows(4).any(|w| w[0] == w[3] && w[0] != w[1] && w[1] != w[2])
+        });
+        assert_eq!(h.log.lock().brightness, vec![65]);
+        h.rt.shutdown();
+    }
+
+    // Session 3: if the GIF was deleted, runtime stays online, alerts, and preserves snapshot state for UI notice.
+    std::fs::remove_file(&gif).unwrap();
+    {
+        let h = start(state_path, &["a"]);
+        let mut rx = h.rt.subscribe();
+        wait_until("device with missing media", Duration::from_secs(5), || devices(&h.rt).len() == 1);
+        assert_eq!(devices(&h.rt)[0].displays["lcd"].state, want);
+        wait_event(&mut rx, Duration::from_secs(3), |e| {
+            matches!(e, Event::Alert { message, .. } if message.contains("display lcd"))
+        });
+        assert!(h.log.lock().display_frames.is_empty());
+        assert_eq!(h.log.lock().brightness, vec![65]);
+        h.rt.shutdown();
+    }
+}
+
 /// Real plugin host + the bundled demo strip plugin + the virtual HID device: settings resize the
 /// strip, screens receive pipeline output.
 #[test]
@@ -1001,6 +1084,7 @@ fn demo_plugin_settings_and_displays_end_to_end() {
         enable_hidapi: false,
         enable_usb: false,
         enable_gpu_i2c: false,
+        enable_smbus_ram: false,
         enable_virtual_demo: false,
     };
     let rt = Runtime::start_with(config, vec![Arc::new(backend)], vec![], loaded.factories, loaded.summaries).unwrap();
@@ -1072,7 +1156,30 @@ struct ScreensDriver {
     info: DeviceInfo,
     shutdowns: Arc<AtomicUsize>,
     /// Kept alive: dropping the endpoints releases the USB claims.
-    _endpoints: Vec<OpenedEndpoint>,
+    endpoints: Vec<OpenedEndpoint>,
+}
+
+impl ScreensDriver {
+    /// Write `payload` to the USB companion matching `display`, swallowing transport errors into
+    /// `Error::Plugin` the same way Luau plugins (`pcall` in `lcd.luau`) isolate companion faults.
+    fn write_screen(&mut self, display: &str, op: &str, payload: &[u8]) -> zerorgb_core::Result<()> {
+        let ep = self
+            .endpoints
+            .iter_mut()
+            .skip(1)
+            .find(|e| format!("lcd-{}", e.info.serial_number().unwrap_or_default()) == display)
+            .ok_or_else(|| Error::Plugin {
+                plugin: "test.screens".into(),
+                message: format!("unknown screen {display}"),
+            })?;
+        if let TransportHandle::Usb(usb) = &mut ep.handle {
+            usb.write_endpoint(0x01, payload, 100).map_err(|e| Error::Plugin {
+                plugin: "test.screens".into(),
+                message: format!("{display} {op} failed: {e}"),
+            })?;
+        }
+        Ok(())
+    }
 }
 
 impl DeviceDriver for ScreensDriver {
@@ -1082,8 +1189,11 @@ impl DeviceDriver for ScreensDriver {
     fn render(&mut self, _frame: &LightingFrame) -> zerorgb_core::Result<()> {
         Ok(())
     }
-    fn display_frame(&mut self, _display: &str, _image: &EncodedImage) -> zerorgb_core::Result<()> {
-        Ok(())
+    fn display_frame(&mut self, display: &str, image: &EncodedImage) -> zerorgb_core::Result<()> {
+        self.write_screen(display, "frame", &image.data)
+    }
+    fn set_display_brightness(&mut self, display: &str, percent: u8) -> zerorgb_core::Result<()> {
+        self.write_screen(display, "brightness", &[0xBB, percent])
     }
     fn shutdown(&mut self) {
         self.shutdowns.fetch_add(1, Ordering::SeqCst);
@@ -1127,7 +1237,7 @@ impl DriverFactory for ScreensFactory {
                 format: ImageFormat::Rgb888,
                 max_fps: 10,
                 max_bytes: None,
-                has_brightness: false,
+                has_brightness: true,
                 keepalive_ms: None,
                 rotation_offset: 0,
             })
@@ -1144,7 +1254,7 @@ impl DriverFactory for ScreensFactory {
             settings: vec![],
             max_fps: 30,
         };
-        Ok(Box::new(ScreensDriver { info, shutdowns: Arc::clone(&self.shutdowns), _endpoints: endpoints }))
+        Ok(Box::new(ScreensDriver { info, shutdowns: Arc::clone(&self.shutdowns), endpoints }))
     }
 }
 
@@ -1169,6 +1279,7 @@ fn start_screens(tag: &str, screens: &[&str]) -> ScreensHarness {
         enable_hidapi: false,
         enable_usb: false,
         enable_gpu_i2c: false,
+        enable_smbus_ram: false,
         enable_virtual_demo: false,
     };
     let factory = ScreensFactory { creates: Arc::clone(&creates), shutdowns: Arc::clone(&shutdowns) };
@@ -1276,4 +1387,350 @@ fn companion_that_cannot_be_opened_keeps_the_device_running() {
     }
     h.rt.shutdown();
 }
+
+#[test]
+fn same_port_dead_companion_handle_self_heals_when_plugin_swallows_disconnect() {
+    let h = start_screens("screens-dead-aba", &["a"]);
+    let id = DeviceId::new("test.screens", "TX1");
+    wait_until("device with one screen", Duration::from_secs(5), || display_ids(&h.rt) == ["lcd-S-a"]);
+    assert_eq!(h.creates.load(Ordering::SeqCst), 1);
+
+    h.rt.execute(
+        Command::SetDisplay {
+            device: id.clone(),
+            display: "lcd-S-a".into(),
+            state: color_state(RED, 60),
+            ttl_secs: None,
+        },
+        Origin::Ui,
+    )
+    .unwrap();
+
+    // Simulate a sleep/wake or hub glitch where the companion LCD disconnects and re-enumerates
+    // on the exact same USB port: old handles return Error::Disconnected, while enumerate() still
+    // lists `virtual-usb:a` and opening a new handle succeeds.
+    let reborn = plug_screen(&h.backend, "a");
+    let mut ev = h.rt.subscribe();
+
+    // Trigger brightness IO on the dead handle; the driver swallows Disconnected into Error::Plugin.
+    h.rt.execute(
+        Command::SetDisplay {
+            device: id.clone(),
+            display: "lcd-S-a".into(),
+            state: color_state(RED, 85),
+            ttl_secs: None,
+        },
+        Origin::Ui,
+    )
+    .unwrap();
+    wait_event(&mut ev, Duration::from_secs(3), |e| {
+        matches!(e, Event::Alert { message, .. } if message.contains("brightness failed"))
+    });
+    assert!(reborn.writes(0x01).is_empty(), "new USB instance not opened yet");
+
+    // Rescan observes ClaimedEndpoint.dead == true on the still-listed path and recreates in place
+    // after REPLAN_DEBOUNCE, delivering both brightness and the static red frame to the new handle.
+    let t0 = Instant::now();
+    h.rt.execute(Command::Rescan, Origin::Cli).unwrap();
+    let expected_frame = [255, 0, 0].repeat(4 * 4);
+    wait_until("recreated driver writes brightness and frame to reborn handle", Duration::from_secs(8), || {
+        let writes = reborn.writes(0x01);
+        h.creates.load(Ordering::SeqCst) == 2
+            && writes.contains(&vec![0xBB, 85])
+            && writes.contains(&expected_frame)
+    });
+    assert!(t0.elapsed() >= REPLAN_DEBOUNCE, "waited for REPLAN_DEBOUNCE before recreating");
+    assert_eq!(h.shutdowns.load(Ordering::SeqCst), 1);
+    while let Ok(e) = ev.try_recv() {
+        assert!(!matches!(e, Event::DeviceRemoved { .. }), "in-place self-heal must not remove TX device");
+    }
+    h.rt.shutdown();
+}
+
+#[test]
+fn dead_optional_companion_that_cannot_reopen_keeps_primary_running_and_backs_off() {
+    let h = start_screens("screens-dead-busy", &["a"]);
+    let id = DeviceId::new("test.screens", "TX1");
+    wait_until("device with one screen", Duration::from_secs(5), || display_ids(&h.rt) == ["lcd-S-a"]);
+
+    let reborn = plug_screen(&h.backend, "a");
+    reborn.set_busy(true);
+    let mut ev = h.rt.subscribe();
+
+    h.rt.execute(
+        Command::SetDisplay {
+            device: id,
+            display: "lcd-S-a".into(),
+            state: color_state(RED, 50),
+            ttl_secs: None,
+        },
+        Origin::Ui,
+    )
+    .unwrap();
+    wait_event(&mut ev, Duration::from_secs(3), |e| matches!(e, Event::Alert { .. }));
+
+    h.rt.execute(Command::Rescan, Origin::Cli).unwrap();
+    wait_until("fallback recreate without busy dead screen", Duration::from_secs(8), || {
+        h.creates.load(Ordering::SeqCst) == 2
+    });
+    assert_eq!(devices(&h.rt).len(), 1, "primary TX device stays online");
+    assert!(display_ids(&h.rt).is_empty(), "busy screen dropped from fallback plan");
+
+    // Failed re-plan backs off instead of tight-looping recreate on subsequent scans.
+    h.rt.execute(Command::Rescan, Origin::Cli).unwrap();
+    std::thread::sleep(Duration::from_millis(2500));
+    assert_eq!(h.creates.load(Ordering::SeqCst), 2);
+    while let Ok(e) = ev.try_recv() {
+        assert!(!matches!(e, Event::DeviceRemoved { .. }), "primary device must not be removed");
+    }
+    h.rt.shutdown();
+}
+
+#[test]
+fn suspend_and_resume_is_idempotent_and_restores_static_display_and_lighting() {
+    let h = start(temp_state_path("suspend-resume"), &["a"]);
+    wait_until("device", Duration::from_secs(5), || devices(&h.rt).len() == 1);
+    assert_eq!(h.factory.creates.load(Ordering::SeqCst), 1);
+
+    // Also verify transient brightness failure is not cached prematurely and retries on next Apply.
+    h.log.lock().fail_brightness_once = true;
+    set_display(&h, color_state(BLUE, 75), None).unwrap();
+    wait_until("blue frame despite brightness failure", Duration::from_secs(3), || {
+        h.log.lock().display_frames.last().is_some_and(|f| solid(f) == Some([0, 0, 255]))
+    });
+    assert!(h.log.lock().brightness.is_empty(), "failed brightness was not recorded");
+
+    // Static PNG media with the SAME brightness (75): brightness must be retried and succeed.
+    let png = temp_file("suspend-resume", "static.png");
+    image::RgbImage::from_pixel(8, 8, image::Rgb([0, 200, 0])).save(&png).unwrap();
+    let static_media = DisplayState {
+        mode: DisplayMode::Media { path: png.display().to_string(), fit: FitMode::Cover },
+        brightness: 75,
+        rotation: 0,
+    };
+    set_display(&h, static_media, None).unwrap();
+    h.rt.execute(Command::SetLighting { target: zone_target("a"), mode: static_color(RED), ttl_secs: None }, Origin::Ui)
+        .unwrap();
+    h.rt.execute(
+        Command::SetFanPolicy {
+            device: dev_id("a"),
+            channel: "fan1".into(),
+            policy: FanPolicy::Fixed { percent: 60 },
+            ttl_secs: None,
+        },
+        Origin::Ui,
+    )
+    .unwrap();
+    wait_until("pre-suspend state applied", Duration::from_secs(3), || {
+        let log = h.log.lock();
+        log.last.get("z1") == Some(&vec![RED; 4])
+            && log.display_frames.last().is_some_and(|f| solid(f) == Some([0, 200, 0]))
+            && log.brightness == vec![75]
+            && log.fan_sets.contains(&("fan1".into(), 60))
+    });
+
+    // Clear observed driver output before sleeping.
+    {
+        let mut log = h.log.lock();
+        log.last.clear();
+        log.frames = 0;
+        log.display_frames.clear();
+        log.brightness.clear();
+        log.fan_sets.clear();
+    }
+
+    // Suspend shuts down all drivers, flushes state, and suppresses scanning while asleep.
+    h.rt.suspend();
+    assert!(devices(&h.rt).is_empty(), "all devices stopped on suspend");
+    assert_eq!(h.log.lock().shutdowns, 1);
+    assert!(h.state_path.exists(), "state flushed before sleep");
+
+    h.rt.execute(Command::Rescan, Origin::Cli).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(devices(&h.rt).is_empty(), "Rescan must not reopen devices while suspended");
+    assert_eq!(h.factory.creates.load(Ordering::SeqCst), 1);
+
+    // Consecutive resume() calls (e.g. PBT_APMRESUMEAUTOMATIC + duplicate) rebuild only once
+    // and automatically re-push static media (even without keepalive_ms), brightness, lighting, and fans.
+    h.rt.resume();
+    h.rt.resume();
+    wait_until("device and static outputs restored after resume", Duration::from_secs(5), || {
+        let log = h.log.lock();
+        devices(&h.rt).len() == 1
+            && log.last.get("z1") == Some(&vec![RED; 4])
+            && log.display_frames.last().is_some_and(|f| solid(f) == Some([0, 200, 0]))
+            && log.brightness == vec![75]
+            && log.fan_sets.contains(&("fan1".into(), 60))
+    });
+    h.rt.resume();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(h.factory.creates.load(Ordering::SeqCst), 2, "recreated exactly once on resume");
+    assert_eq!(h.log.lock().shutdowns, 1, "already-resumed driver was not restarted");
+
+    h.rt.shutdown();
+}
+
+#[test]
+fn smbus_ram_driver_lifecycle_and_suspend_resume() {
+    use std::collections::HashMap;
+    use zerorgb_transport::{SmbusBackend, SmbusBus, SmbusBusInfo, SmbusSlave, VirtualSmbusBackend, VirtualSmbusBus};
+
+    struct FakeEne {
+        cur_reg: u16,
+        regs: HashMap<u16, u8>,
+    }
+    impl FakeEne {
+        fn new() -> Self {
+            let mut regs = HashMap::new();
+            for (i, b) in b"AUDA0-E6K5-0101\0".iter().enumerate() {
+                regs.insert(0x1000 + i as u16, *b);
+            }
+            regs.insert(0x1C02, 8);
+            regs.insert(0x1C13, 0x8A);
+            Self { cur_reg: 0, regs }
+        }
+    }
+    impl SmbusSlave for FakeEne {
+        fn read_byte(&mut self, addr: u8) -> zerorgb_core::Result<u8> {
+            if addr == 0x71 { Ok(0) } else { Err(Error::Transport("nak".into())) }
+        }
+        fn read_byte_data(&mut self, addr: u8, cmd: u8) -> zerorgb_core::Result<u8> {
+            if addr != 0x71 { return Err(Error::Transport("nak".into())); }
+            if (0xA0..=0xAF).contains(&cmd) { return Ok(cmd - 0xA0); }
+            if cmd == 0x81 { return Ok(self.regs.get(&self.cur_reg).copied().unwrap_or(0)); }
+            Ok(0)
+        }
+        fn write_word_data(&mut self, addr: u8, cmd: u8, val: u16) -> zerorgb_core::Result<()> {
+            if addr == 0x71 && cmd == 0x00 {
+                self.cur_reg = val.swap_bytes();
+                return Ok(());
+            }
+            Err(Error::Transport("nak".into()))
+        }
+        fn write_byte_data(&mut self, addr: u8, cmd: u8, val: u8) -> zerorgb_core::Result<()> {
+            if addr == 0x71 && cmd == 0x01 {
+                self.regs.insert(self.cur_reg, val);
+                self.cur_reg = self.cur_reg.wrapping_add(1);
+                return Ok(());
+            }
+            Err(Error::Transport("nak".into()))
+        }
+        fn write_block_data(&mut self, addr: u8, cmd: u8, data: &[u8]) -> zerorgb_core::Result<()> {
+            if addr == 0x71 && cmd == 0x03 {
+                for &b in data {
+                    self.regs.insert(self.cur_reg, b);
+                    self.cur_reg = self.cur_reg.wrapping_add(1);
+                }
+                return Ok(());
+            }
+            Err(Error::Transport("nak".into()))
+        }
+    }
+
+    let info = SmbusBusInfo {
+        path: "virtual:piix4_0".into(),
+        adapter: "virtual".into(),
+        controller: "PIIX4".into(),
+        port: 0,
+        io_base: 0x0B00,
+        vendor_id: 0x1022,
+        product_id: 0x790B,
+        subsystem_vendor_id: 0x1043,
+        subsystem_product_id: 0x8877,
+        name: "Virtual PIIX4".into(),
+    };
+    let vbus = VirtualSmbusBus::new(info, Box::new(FakeEne::new()));
+    let backend = Arc::new(VirtualSmbusBackend::new());
+    backend.add_bus(vbus.clone() as Arc<dyn SmbusBus>);
+
+    let config = RuntimeConfig {
+        plugin_dirs: vec![],
+        state_path: temp_state_path("ram-smbus"),
+        enable_hidapi: false,
+        enable_usb: false,
+        enable_gpu_i2c: false,
+        enable_smbus_ram: false,
+        enable_virtual_demo: false,
+    };
+    let rt = Runtime::start_with_smbus(config, vec![backend as Arc<dyn SmbusBackend>]).unwrap();
+    wait_until("ram device", Duration::from_secs(5), || devices(&rt).len() == 1);
+    let snap = &devices(&rt)[0];
+    assert_eq!(snap.info.plugin_id, "ram.ene");
+    assert_eq!(snap.info.zones[0].led_count, 8);
+
+    rt.execute(
+        Command::SetLighting {
+            target: Target::Device { device: snap.info.id.clone() },
+            mode: static_color(RED),
+            ttl_secs: None,
+        },
+        Origin::Cli,
+    )
+    .unwrap();
+    wait_until("ene static write", Duration::from_secs(3), || {
+        vbus.transfers().iter().any(|t| {
+            matches!(t, zerorgb_transport::SmbusTransfer::WriteBlockData { addr: 0x71, cmd: 0x03, data } if data == &[255, 0, 0])
+        })
+    });
+
+    rt.suspend();
+    assert!(devices(&rt).is_empty());
+    rt.shutdown();
+}
+
+#[test]
+fn color_correction_maps_driver_output_and_persists_without_altering_snapshot() {
+    use zerorgb_core::color_correction::ColorCorrection;
+
+    let state_path = temp_state_path("color-corr");
+    let dev = dev_id("a");
+    let gray = Rgb::new(200, 200, 200);
+    let corr = ColorCorrection { temperature_k: 6500, gain_r: 100, gain_g: 50, gain_b: 0 };
+    let expected = Rgb::new(200, 100, 0);
+
+    {
+        let h = start(state_path.clone(), &["a"]);
+        wait_until("device online", Duration::from_secs(2), || !devices(&h.rt).is_empty());
+
+        h.rt.execute(
+            Command::SetLighting {
+                target: zone_target("a"),
+                mode: static_color(gray),
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+        wait_until("initial uncorrected frame", Duration::from_secs(2), || {
+            h.log.lock().last.get("z1") == Some(&vec![gray; 4])
+        });
+
+        h.rt.execute(
+            Command::SetColorCorrection { device: dev.clone(), correction: corr },
+            Origin::Ui,
+        )
+        .unwrap();
+
+        wait_until("corrected frame reaches driver", Duration::from_secs(2), || {
+            h.log.lock().last.get("z1") == Some(&vec![expected; 4])
+        });
+
+        let snap = devices(&h.rt).into_iter().next().unwrap();
+        assert_eq!(snap.color_correction, corr);
+        assert_eq!(snap.lighting["z1"].mode, static_color(gray), "snapshot lighting must stay uncorrected");
+
+        h.rt.shutdown();
+    }
+
+    // Restart with the same state.json and confirm color_correction persists and reapplies.
+    let h2 = start(state_path, &["a"]);
+    wait_until("persisted correction applied on restart", Duration::from_secs(2), || {
+        h2.log.lock().last.get("z1") == Some(&vec![expected; 4])
+    });
+    let snap2 = devices(&h2.rt).into_iter().next().unwrap();
+    assert_eq!(snap2.color_correction, corr);
+    assert_eq!(snap2.lighting["z1"].mode, static_color(gray));
+    h2.rt.shutdown();
+}
+
 

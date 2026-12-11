@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use zerorgb_api::{DeviceSnapshot, DeviceStatus, DisplayStatus, FanState, ZoneState};
-use zerorgb_core::device::{DeviceId, DeviceInfo};
+use zerorgb_core::color_correction::ColorCorrection;
+use zerorgb_core::device::{DeviceId, DeviceInfo, HARDWARE_EFFECT_PREFIX};
 use zerorgb_core::display::DisplayState;
 use zerorgb_core::fan::FanPolicy;
 use zerorgb_core::lighting::LightingMode;
@@ -27,6 +28,9 @@ pub(crate) struct DeviceUserState {
     /// Per-device settings chosen by the user (see `DeviceInfo::settings`).
     #[serde(default)]
     pub settings: DeviceSettings,
+    /// Per-device white balance / color temperature correction.
+    #[serde(default, skip_serializing_if = "ColorCorrection::is_identity")]
+    pub color_correction: ColorCorrection,
 }
 
 /// The JSON document stored at `RuntimeConfig::state_path`.
@@ -58,6 +62,7 @@ pub(crate) struct Desired {
     pub fans: HashMap<String, (FanPolicy, bool)>,
     /// display -> state; `None` = never configured, so nothing is sent to the screen.
     pub displays: HashMap<String, Option<DisplayState>>,
+    pub color_correction: ColorCorrection,
 }
 
 /// Worker-reported fan channel values: (percent sent, rpm, reason).
@@ -85,6 +90,8 @@ pub(crate) struct StateStore {
     pub display_overrides: HashMap<(DeviceId, String), Override<DisplayState>>,
     /// Set when the user layer changed and has not been written yet.
     pub dirty_since: Option<Instant>,
+    /// Set when a discrete user change (e.g. setting display media/mode) should flush immediately.
+    pub dirty_immediate: bool,
 }
 
 impl StateStore {
@@ -117,6 +124,10 @@ impl StateStore {
         self.user.devices.get(dev).map(|d| d.settings.clone()).unwrap_or_default()
     }
 
+    pub fn color_correction_of(&self, dev: &DeviceId) -> ColorCorrection {
+        self.user.devices.get(dev).map(|d| d.color_correction).unwrap_or_default()
+    }
+
     pub fn desired(&self, info: &DeviceInfo) -> Desired {
         Desired {
             lighting: info
@@ -134,6 +145,7 @@ impl StateStore {
                 .iter()
                 .map(|d| (d.id.clone(), self.effective_display(&info.id, &d.id).0))
                 .collect(),
+            color_correction: self.color_correction_of(&info.id),
         }
     }
 
@@ -143,7 +155,16 @@ impl StateStore {
             .iter()
             .map(|z| {
                 let (mode, overridden) = self.effective_zone(&info.id, &z.id);
-                (z.id.clone(), ZoneState { mode, overridden })
+                let uncorrectable = match &mode {
+                    LightingMode::Effect { effect, .. } if effect.starts_with(HARDWARE_EFFECT_PREFIX) => {
+                        z.hardware_effects
+                            .iter()
+                            .find(|e| e.id == *effect)
+                            .is_some_and(|e| e.color_count == 0)
+                    }
+                    _ => false,
+                };
+                (z.id.clone(), ZoneState { mode, overridden, uncorrectable })
             })
             .collect();
         let fans = info
@@ -170,6 +191,7 @@ impl StateStore {
             fans,
             displays,
             settings: self.settings_of(&info.id),
+            color_correction: self.color_correction_of(&info.id),
         }
     }
 
@@ -202,8 +224,15 @@ impl StateStore {
     pub fn set_display(&mut self, dev: &DeviceId, display: &str, state: DisplayState, ttl: Option<u64>, now: Instant) {
         match ttl {
             None => {
-                self.user.devices.entry(dev.clone()).or_default().displays.insert(display.to_owned(), state);
+                let displays = &mut self.user.devices.entry(dev.clone()).or_default().displays;
+                let mode_or_rot_changed = displays
+                    .get(display)
+                    .is_none_or(|prev| prev.mode != state.mode || prev.rotation != state.rotation);
+                displays.insert(display.to_owned(), state);
                 self.mark_dirty(now);
+                if mode_or_rot_changed {
+                    self.dirty_immediate = true;
+                }
             }
             Some(secs) => {
                 self.display_overrides
@@ -215,6 +244,12 @@ impl StateStore {
     /// Replace the persisted settings of a device.
     pub fn set_settings(&mut self, dev: &DeviceId, settings: DeviceSettings, now: Instant) {
         self.user.devices.entry(dev.clone()).or_default().settings = settings;
+        self.mark_dirty(now);
+    }
+
+    /// Replace the persisted white balance / color correction of a device.
+    pub fn set_color_correction(&mut self, dev: &DeviceId, correction: ColorCorrection, now: Instant) {
+        self.user.devices.entry(dev.clone()).or_default().color_correction = correction;
         self.mark_dirty(now);
     }
 

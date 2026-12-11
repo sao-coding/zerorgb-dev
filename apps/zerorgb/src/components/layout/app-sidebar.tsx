@@ -1,132 +1,81 @@
 import { Link, useMatchRoute } from "@tanstack/react-router";
-import { Blocks, Layers, LayoutGrid, Settings } from "lucide-react";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuBadge,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
-  SidebarRail,
-  SidebarSeparator,
-} from "@/components/ui/sidebar";
+import { Blocks, Fan, Lightbulb, Monitor, Settings, type LucideIcon } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ProfileSwitcher } from "@/components/layout/profile-switcher";
 import { useTranslation } from "react-i18next";
-import { useTp } from "@/lib/i18n";
 import { useAppStore } from "@/store/app-store";
-import { deviceIcon, deviceName } from "@/utils/device";
 import { cn } from "@/lib/utils";
 
-const SETTINGS_NAV = [
-  { to: "/settings", label: "nav.general" },
-  { to: "/settings/about", label: "nav.about" },
-] as const;
+interface NavItem {
+  to: "/" | "/fans" | "/displays" | "/plugins" | "/settings";
+  label: string;
+  icon: LucideIcon;
+  fuzzy?: boolean;
+}
 
 export function AppSidebar() {
   const { t } = useTranslation();
-  const tp = useTp();
   const devices = useAppStore((s) => s.devices);
   const matchRoute = useMatchRoute();
-  const settingsOpen = !!matchRoute({ to: "/settings", fuzzy: true });
+
+  const hasFans = devices.some((d) => d.info.fans.length > 0);
+  const hasDisplays = devices.some((d) => (d.info.displays ?? []).length > 0);
+
+  const items: NavItem[] = [
+    { to: "/", label: t("nav.lighting"), icon: Lightbulb },
+    ...(hasFans ? [{ to: "/fans" as const, label: t("nav.fans"), icon: Fan }] : []),
+    ...(hasDisplays ? [{ to: "/displays" as const, label: t("nav.displays"), icon: Monitor }] : []),
+    { to: "/plugins", label: t("nav.plugins"), icon: Blocks },
+    { to: "/settings", label: t("nav.settings"), icon: Settings, fuzzy: true },
+  ];
 
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader>
-        <div className="flex h-10 items-center gap-2 px-2">
-          <img src="/logo.svg" alt="" className="size-7 shrink-0 rounded-md" />
-          <span className="truncate text-sm font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
-            ZeroRGB
-          </span>
-        </div>
-      </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton tooltip={t("nav.overview")} isActive={!!matchRoute({ to: "/" })} render={<Link to="/" />}>
-                  <LayoutGrid /> <span>{t("nav.overview")}</span>
-                </SidebarMenuButton>
-                <SidebarMenuBadge>{devices.length}</SidebarMenuBadge>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton tooltip={t("nav.profiles")} isActive={!!matchRoute({ to: "/profiles" })} render={<Link to="/profiles" />}>
-                  <Layers /> <span>{t("nav.profiles")}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton tooltip={t("nav.plugins")} isActive={!!matchRoute({ to: "/plugins" })} render={<Link to="/plugins" />}>
-                  <Blocks /> <span>{t("nav.plugins")}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton tooltip={t("nav.settings")} isActive={settingsOpen} render={<Link to="/settings" />}>
-                  <Settings /> <span>{t("nav.settings")}</span>
-                </SidebarMenuButton>
-                {settingsOpen && (
-                  <SidebarMenuSub>
-                    {SETTINGS_NAV.map((n) => (
-                      <SidebarMenuSubItem key={n.to}>
-                        <SidebarMenuSubButton isActive={!!matchRoute({ to: n.to })} render={<Link to={n.to} />}>
-                          <span>{t(n.label)}</span>
-                        </SidebarMenuSubButton>
-                      </SidebarMenuSubItem>
-                    ))}
-                  </SidebarMenuSub>
-                )}
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarSeparator />
-        <SidebarGroup>
-          <SidebarGroupLabel>{t("nav.devices")}</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {devices.length === 0 && (
-                <p className="px-2 py-1 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
-                  {t("nav.noDevices")}
-                </p>
-              )}
-              {devices.map((d) => {
-                const Icon = deviceIcon(d);
-                const online = d.status.state === "online";
-                const name = deviceName(tp, d.info);
-                return (
-                  <SidebarMenuItem key={d.info.id}>
-                    <SidebarMenuButton
-                      tooltip={name}
-                      isActive={!!matchRoute({ to: "/devices/$deviceId", params: { deviceId: d.info.id } })}
-                      render={<Link to="/devices/$deviceId" params={{ deviceId: d.info.id }} />}
-                    >
-                      <Icon />
-                        <span>{name}</span>
-                    </SidebarMenuButton>
-                    <SidebarMenuBadge>
-                      <span
-                        title={online ? t("common.online") : t("common.error")}
-                        className={cn("size-2 rounded-full", online ? "bg-emerald-500" : "bg-destructive")}
-                      />
-                    </SidebarMenuBadge>
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      </SidebarContent>
-      <SidebarFooter>
+    <aside
+      aria-label={t("nav.primary")}
+      className="flex w-[72px] shrink-0 flex-col items-center border-r border-border bg-sidebar py-3 select-none"
+    >
+      <Link
+        to="/"
+        aria-label="ZeroRGB"
+        className="mb-3 flex size-10 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <img src="/logo.svg" alt="ZeroRGB" className="size-8 rounded-md" />
+      </Link>
+
+      <nav className="flex flex-1 flex-col items-center gap-1.5">
+        {items.map((item) => {
+          const active = !!matchRoute({ to: item.to, fuzzy: item.fuzzy });
+          const Icon = item.icon;
+          return (
+            <Tooltip key={item.to}>
+              <TooltipTrigger
+                render={
+                  <Link
+                    to={item.to}
+                    aria-label={item.label}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex size-12 items-center justify-center rounded-[10px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      active
+                        ? "bg-accent text-foreground dark:bg-[#26262A] dark:text-white"
+                        : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+                    )}
+                  />
+                }
+              >
+                <Icon className="size-5" />
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={8}>
+                {item.label}
+              </TooltipContent>
+            </Tooltip>
+          );
+        })}
+      </nav>
+
+      <div className="mt-auto pt-2">
         <ProfileSwitcher />
-      </SidebarFooter>
-      <SidebarRail />
-    </Sidebar>
+      </div>
+    </aside>
   );
 }

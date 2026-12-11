@@ -44,7 +44,12 @@ export function initRuntimeSync(): void {
         );
         break;
     }
-  }).catch((e) => notify.error(errorMessage(e)));
+  })
+    .then(() => {
+      // Catch any device added while the event listener was registering.
+      void refreshDevices();
+    })
+    .catch((e) => notify.error(errorMessage(e)));
 
   onProfiles((p) => useAppStore.getState().setProfiles(p.active, p.profiles)).catch(() => {});
 

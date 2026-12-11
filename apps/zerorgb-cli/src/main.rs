@@ -831,6 +831,7 @@ mod tests {
             fans: HashMap::new(),
             displays: HashMap::new(),
             settings: DeviceSettings::new(),
+            color_correction: Default::default(),
         }
     }
 

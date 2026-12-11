@@ -11,6 +11,7 @@
 //! Add new items freely; do not rename/remove existing ones without updating all users.
 
 pub mod color;
+pub mod color_correction;
 pub mod device;
 pub mod display;
 pub mod driver;

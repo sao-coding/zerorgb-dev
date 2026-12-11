@@ -6,6 +6,7 @@ import { ColorField } from "@/components/color-field";
 import { ValueSlider } from "@/components/value-slider";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { useSyncedDraft } from "@/hooks/use-synced-draft";
+import { effectGradient } from "@/lib/lighting-utils";
 import type { EffectDescriptor, LightingMode } from "@/types/api";
 import { cn } from "cn";
 
@@ -54,16 +55,6 @@ function toMode(d: Draft, count: number): LightingMode {
     effect: d.effect,
     params: { speed: d.speed, brightness: d.brightness, colors: count > 0 ? colors : [], reverse: false },
   };
-}
-
-/** Stable pseudo-preview for an effect card (the effect's real output is not known to the UI). */
-export function effectGradient(e: EffectDescriptor): string {
-  if (/rainbow|spectrum/i.test(e.id)) {
-    return "linear-gradient(90deg,#ff3b3b,#ffb02e,#e8ff3b,#3bff6a,#3bd1ff,#7a5cff,#ff3bd0)";
-  }
-  let h = 0;
-  for (const ch of e.id) h = (h * 31 + ch.charCodeAt(0)) % 360;
-  return `linear-gradient(90deg,hsl(${h} 80% 50%),hsl(${(h + 70) % 360} 85% 58%),hsl(${(h + 140) % 360} 80% 45%))`;
 }
 
 /**
@@ -217,7 +208,7 @@ function EffectGrid({
                   </span>
                 )}
               </span>
-              <span className="truncate text-xs font-medium">{nameOf(e)}</span>
+              <span className="line-clamp-2 break-words text-xs font-medium" title={nameOf(e)}>{nameOf(e)}</span>
             </button>
           );
         })}

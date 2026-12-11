@@ -30,6 +30,7 @@ pub fn run() {
             commands::runtime::execute,
             commands::runtime::startup_error,
             commands::runtime::display_preview,
+            commands::runtime::read_media_preview,
             commands::profiles::profile_list,
             commands::profiles::profile_active,
             commands::profiles::profile_save,
@@ -55,6 +56,8 @@ pub fn run() {
             };
 
             if let Some(rt) = &runtime {
+                system::power::spawn_power_listener(rt.clone());
+
                 let cp: Arc<dyn ControlPlane> = rt.clone();
                 tauri::async_runtime::spawn(async move {
                     if let Err(e) = zerorgb_pipe::serve(cp, zerorgb_api::wire::PIPE_NAME).await {
@@ -96,12 +99,18 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("failed to build tauri app")
-        .run(|_app, ev| {
+        .run(|app, ev| match ev {
             // Keep running in the tray when the last window is destroyed.
-            if let RunEvent::ExitRequested { api, code, .. } = ev {
-                if code.is_none() {
-                    api.prevent_exit();
+            RunEvent::ExitRequested { api, code, .. } if code.is_none() => {
+                api.prevent_exit();
+            }
+            RunEvent::Exit => {
+                if let Some(state) = app.try_state::<AppState>() {
+                    if let Some(rt) = &state.runtime {
+                        rt.shutdown();
+                    }
                 }
             }
+            _ => {}
         });
 }

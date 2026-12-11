@@ -1,7 +1,6 @@
 import { Outlet, createRootRoute } from "@tanstack/react-router";
 import { ThemeProvider } from "next-themes";
 import { TriangleAlert } from "lucide-react";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/toast";
 import { AppSidebar } from "@/components/layout/app-sidebar";
@@ -16,11 +15,14 @@ function RootLayout() {
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
       <TooltipProvider>
-        <SidebarProvider>
+        <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
           <AppSidebar />
-          <SidebarInset className="min-w-0">
+          <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
             {startupError && (
-              <div role="alert" className="flex gap-2 border-b border-destructive bg-destructive/10 px-4 py-3 text-sm">
+              <div
+                role="alert"
+                className="flex shrink-0 gap-2 border-b border-destructive bg-destructive/10 px-4 py-3 text-sm"
+              >
                 <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" />
                 <div className="min-w-0">
                   <p className="font-medium">{t("startup.failed")}</p>
@@ -29,8 +31,8 @@ function RootLayout() {
               </div>
             )}
             <Outlet />
-          </SidebarInset>
-        </SidebarProvider>
+          </main>
+        </div>
         <Toaster />
       </TooltipProvider>
     </ThemeProvider>

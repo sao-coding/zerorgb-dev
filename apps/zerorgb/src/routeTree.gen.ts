@@ -10,6 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DisplaysRouteImport } from './routes/displays'
+import { Route as FansRouteImport } from './routes/fans'
 import { Route as PluginsRouteImport } from './routes/plugins'
 import { Route as ProfilesRouteImport } from './routes/profiles'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -20,6 +22,16 @@ import { Route as SettingsAboutRouteImport } from './routes/settings/about'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DisplaysRoute = DisplaysRouteImport.update({
+  id: '/displays',
+  path: '/displays',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FansRoute = FansRouteImport.update({
+  id: '/fans',
+  path: '/fans',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PluginsRoute = PluginsRouteImport.update({
@@ -55,6 +67,8 @@ const SettingsAboutRoute = SettingsAboutRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/displays': typeof DisplaysRoute
+  '/fans': typeof FansRoute
   '/plugins': typeof PluginsRoute
   '/profiles': typeof ProfilesRoute
   '/settings': typeof SettingsRouteWithChildren
@@ -64,6 +78,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/displays': typeof DisplaysRoute
+  '/fans': typeof FansRoute
   '/plugins': typeof PluginsRoute
   '/profiles': typeof ProfilesRoute
   '/devices/$deviceId': typeof DevicesDeviceIdRoute
@@ -73,6 +89,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/displays': typeof DisplaysRoute
+  '/fans': typeof FansRoute
   '/plugins': typeof PluginsRoute
   '/profiles': typeof ProfilesRoute
   '/settings': typeof SettingsRouteWithChildren
@@ -84,6 +102,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/displays'
+    | '/fans'
     | '/plugins'
     | '/profiles'
     | '/settings'
@@ -93,6 +113,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/displays'
+    | '/fans'
     | '/plugins'
     | '/profiles'
     | '/devices/$deviceId'
@@ -101,6 +123,8 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/displays'
+    | '/fans'
     | '/plugins'
     | '/profiles'
     | '/settings'
@@ -111,6 +135,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DisplaysRoute: typeof DisplaysRoute
+  FansRoute: typeof FansRoute
   PluginsRoute: typeof PluginsRoute
   ProfilesRoute: typeof ProfilesRoute
   SettingsRoute: typeof SettingsRouteWithChildren
@@ -124,6 +150,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/displays': {
+      id: '/displays'
+      path: '/displays'
+      fullPath: '/displays'
+      preLoaderRoute: typeof DisplaysRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/fans': {
+      id: '/fans'
+      path: '/fans'
+      fullPath: '/fans'
+      preLoaderRoute: typeof FansRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/plugins': {
@@ -187,6 +227,8 @@ const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DisplaysRoute: DisplaysRoute,
+  FansRoute: FansRoute,
   PluginsRoute: PluginsRoute,
   ProfilesRoute: ProfilesRoute,
   SettingsRoute: SettingsRouteWithChildren,

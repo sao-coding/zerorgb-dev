@@ -5,6 +5,7 @@ import { cn } from "cn";
 /** Slider with a label, an editable numeric value and a unit. Numeric input commits on blur / Enter. */
 export function ValueSlider({
   label,
+  labelClassName,
   value,
   onChange,
   min = 0,
@@ -16,6 +17,7 @@ export function ValueSlider({
   className,
 }: {
   label: string;
+  labelClassName?: string;
   value: number;
   onChange: (v: number) => void;
   min?: number;
@@ -46,7 +48,7 @@ export function ValueSlider({
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <div className="flex items-center justify-between gap-2">
-        <label htmlFor={id} className="text-sm font-medium">
+        <label htmlFor={id} className={cn("text-sm font-medium", labelClassName)}>
           {label}
         </label>
         <div className="flex items-center gap-1">

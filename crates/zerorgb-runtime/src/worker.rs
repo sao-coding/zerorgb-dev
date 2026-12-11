@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 use zerorgb_api::{AlertLevel, DeviceStatus, Event, FanState};
+use zerorgb_core::color_correction::ColorCorrectionLut;
 use zerorgb_core::device::{DeviceId, DeviceInfo, HARDWARE_EFFECT_PREFIX};
 use zerorgb_core::display::DisplayMode;
 use zerorgb_core::lighting::LightingMode;
@@ -115,8 +116,9 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
         DisplayEngine::spawn(id.clone(), &ctx.info.displays, ctx.self_tx.clone(), ctx.events.clone())
     };
     let mut displays: HashMap<String, DisplayRun> = HashMap::new();
+    let mut lut = ctx.desired.color_correction.lut();
 
-    if let Err(Error::Disconnected) = sync_zones(&mut ctx, &mut zones) {
+    if let Err(Error::Disconnected) = sync_zones(&mut ctx, &mut zones, &lut, false) {
         gone = true;
     }
     if let Err(Error::Disconnected) = sync_displays(&mut ctx, engine.as_ref(), &mut displays) {
@@ -134,15 +136,23 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
         let wait = deadline.saturating_duration_since(now);
         match ctx.rx.recv_timeout(wait) {
             Ok(WorkerCmd::Apply(d)) => {
+                let mut corr_changed = d.color_correction != ctx.desired.color_correction;
+                if corr_changed {
+                    lut = d.color_correction.lut();
+                }
                 ctx.desired = d;
-                let mut synced = sync_zones(&mut ctx, &mut zones);
+                let mut synced = sync_zones(&mut ctx, &mut zones, &lut, corr_changed);
                 synced = synced.and_then(|()| sync_displays(&mut ctx, engine.as_ref(), &mut displays));
                 // Drain further queued commands before rendering.
                 while let Ok(cmd) = ctx.rx.try_recv() {
                     match cmd {
                         WorkerCmd::Apply(d) => {
+                            if d.color_correction != ctx.desired.color_correction {
+                                lut = d.color_correction.lut();
+                                corr_changed = true;
+                            }
                             ctx.desired = d;
-                            synced = synced.and_then(|()| sync_zones(&mut ctx, &mut zones));
+                            synced = synced.and_then(|()| sync_zones(&mut ctx, &mut zones, &lut, corr_changed));
                             synced = synced.and_then(|()| sync_displays(&mut ctx, engine.as_ref(), &mut displays));
                         }
                         WorkerCmd::DisplayReady => {}
@@ -171,7 +181,7 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
 
         let now = Instant::now();
         if now >= next_render && zones.values().any(ZoneRender::wants_frame) {
-            match render(&mut ctx, &mut zones, now) {
+            match render(&mut ctx, &mut zones, &lut, now) {
                 Ok(()) => {
                     if !render_backoff.is_zero() {
                         render_backoff = Duration::ZERO;
@@ -246,9 +256,10 @@ fn sync_displays(ctx: &mut WorkerCtx, engine: Option<&DisplayEngine>, runs: &mut
         if d.has_brightness {
             let want = if matches!(state.mode, DisplayMode::Off) { 0 } else { state.brightness.min(100) };
             if run.brightness != Some(want) {
-                run.brightness = Some(want);
                 match guarded(|| ctx.driver.set_display_brightness(&d.id, want)) {
-                    Ok(()) => {}
+                    Ok(()) => {
+                        run.brightness = Some(want);
+                    }
                     Err(Error::Disconnected) => return Err(Error::Disconnected),
                     Err(e) => {
                         tracing::warn!("{}: display {}: set brightness failed: {e}", ctx.info.id, d.id);
@@ -292,15 +303,40 @@ fn set_status(ctx: &WorkerCtx, status: DeviceStatus) {
     let _ = ctx.notes.send(crate::ManagerMsg::Worker(WorkerNote::StatusChanged(ctx.info.id.clone())));
 }
 
+fn map_mode_colors(mode: &LightingMode, lut: &ColorCorrectionLut) -> LightingMode {
+    if lut.is_identity() {
+        return mode.clone();
+    }
+    match mode {
+        LightingMode::Off => LightingMode::Off,
+        LightingMode::Static { color } => LightingMode::Static { color: lut.apply(*color) },
+        LightingMode::Effect { effect, params } => {
+            let mut mapped = params.clone();
+            for c in &mut mapped.colors {
+                *c = lut.apply(*c);
+            }
+            LightingMode::Effect { effect: effect.clone(), params: mapped }
+        }
+        LightingMode::Direct { colors } => LightingMode::Direct {
+            colors: colors.iter().map(|&c| lut.apply(c)).collect(),
+        },
+    }
+}
+
 /// (Re)create renderers for zones whose mode changed. Every change is first offered to the
 /// driver via `apply_hardware_mode`; zones the device takes over stop receiving frames.
 /// Only `Error::Disconnected` is returned; other failures are logged and raised as alerts.
-fn sync_zones(ctx: &mut WorkerCtx, zones: &mut HashMap<String, ZoneRender>) -> Result<()> {
+fn sync_zones(
+    ctx: &mut WorkerCtx,
+    zones: &mut HashMap<String, ZoneRender>,
+    lut: &ColorCorrectionLut,
+    force_reapply: bool,
+) -> Result<()> {
     let zone_list: Vec<(String, u32)> = ctx.info.zones.iter().map(|z| (z.id.clone(), z.led_count)).collect();
     let mut touched = false;
     for (zone_id, led_count) in zone_list {
         let mode = ctx.desired.lighting.get(&zone_id).cloned().unwrap_or_default();
-        if zones.get(&zone_id).is_some_and(|r| r.mode == mode) {
+        if !force_reapply && zones.get(&zone_id).is_some_and(|r| r.mode == mode) {
             continue;
         }
         let device = ctx.info.id.clone();
@@ -310,11 +346,12 @@ fn sync_zones(ctx: &mut WorkerCtx, zones: &mut HashMap<String, ZoneRender>) -> R
         };
         touched = true;
         let is_hw_id = matches!(&mode, LightingMode::Effect { effect, .. } if effect.starts_with(HARDWARE_EFFECT_PREFIX));
+        let mapped_mode = map_mode_colors(&mode, lut);
         let mut hardware = false;
         let mut force_off = false;
         // `Direct` frames are always software; the device is never asked about them.
         if !matches!(mode, LightingMode::Direct { .. }) {
-            match guarded(|| ctx.driver.apply_hardware_mode(&zone_id, &mode)) {
+            match guarded(|| ctx.driver.apply_hardware_mode(&zone_id, &mapped_mode)) {
                 Ok(true) => hardware = true,
                 Ok(false) if is_hw_id => {
                     force_off = true;
@@ -387,7 +424,12 @@ fn off_renderer() -> Box<dyn Effect> {
     create_renderer(&LightingMode::Off).unwrap_or_else(|_| Box::new(Off))
 }
 
-fn render(ctx: &mut WorkerCtx, zones: &mut HashMap<String, ZoneRender>, now: Instant) -> Result<()> {
+fn render(
+    ctx: &mut WorkerCtx,
+    zones: &mut HashMap<String, ZoneRender>,
+    lut: &ColorCorrectionLut,
+    now: Instant,
+) -> Result<()> {
     let mut frame = LightingFrame::default();
     for (id, z) in zones.iter_mut() {
         if !z.wants_frame() {
@@ -400,7 +442,12 @@ fn render(ctx: &mut WorkerCtx, zones: &mut HashMap<String, ZoneRender>, now: Ins
             z.effect = off_renderer();
             z.buf.fill(Rgb::BLACK);
         }
-        frame.zones.insert(id.clone(), z.buf.clone());
+        let corrected = if lut.is_identity() {
+            z.buf.clone()
+        } else {
+            z.buf.iter().map(|&c| lut.apply(c)).collect()
+        };
+        frame.zones.insert(id.clone(), corrected);
     }
     if frame.zones.is_empty() {
         return Ok(());

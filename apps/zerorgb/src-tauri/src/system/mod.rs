@@ -1,4 +1,5 @@
 //! Window, tray, quit and logging helpers.
+pub mod power;
 pub mod tray_i18n;
 
 use tauri::menu::{Menu, MenuItem};
@@ -108,7 +109,7 @@ pub fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
         .ok()?;
     let (writer, guard) = tracing_appender::non_blocking(appender);
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-        EnvFilter::new("warn,zerorgb=info,zerorgb_plugin=info,zerorgb_runtime=info,zerorgb_app=info,zerorgb_lib=info")
+        EnvFilter::new("warn,zerorgb=info,zerorgb_plugin=info,zerorgb_runtime=info,zerorgb_transport=info,zerorgb_app=info,zerorgb_lib=info")
     });
     tracing_subscriber::registry()
         .with(filter)

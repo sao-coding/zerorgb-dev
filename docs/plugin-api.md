@@ -6,6 +6,13 @@ with a manifest (`plugin.toml`) and a [Luau](https://luau.org) script. Official 
 plugin directories at startup (bundled `plugins/` next to the exe, then `%APPDATA%\zerorgb\plugins`,
 then `ZERORGB_PLUGIN_DIRS`).
 
+**Exception — DRAM lighting on the motherboard SMBus.** RAM RGB controllers share the SMBus with
+SPD EEPROMs, DDR5 PMICs and temperature sensors, where a stray write can corrupt SPD data or
+destabilise memory power. Their drivers (ENE, Corsair, Kingston) are therefore built in, in the
+`zerorgb-ram` crate, and the `smbus` permission is not available to plugins. Detection runs in a
+fixed order with shared address claims, SPD and PMIC addresses are never written, and the bus is
+accessed through PawnIO.
+
 Working examples are in `examples/plugins/`: `zerorgb-demo-strip` (HID; also shows per-device
 settings and two screens) and `zerorgb-demo-usb` (USB bulk, a TX/RX companion pair, hardware
 effects).

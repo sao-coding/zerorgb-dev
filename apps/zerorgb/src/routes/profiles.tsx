@@ -71,7 +71,8 @@ function ProfilesPage() {
           </>
         }
       />
-      <div className="mx-auto w-full max-w-4xl p-6">
+      <div className="flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-4xl p-6">
         {profiles.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-16 text-center">
             <Layers className="size-8 text-muted-foreground" />
@@ -131,6 +132,7 @@ function ProfilesPage() {
             </TableBody>
           </Table>
         )}
+        </div>
       </div>
 
       <NameDialog
