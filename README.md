@@ -4,8 +4,7 @@ Lightweight, open-source RGB lighting and fan control for Windows, written in Ru
 An alternative to vendor suites (Armoury Crate, L-Connect 3) with a small background footprint
 and a plugin system so the community can add hardware without rebuilding the app.
 
-> Status: **v0.1 — early development.** Bundled plugins: Lian Li wireless, ASUS Aura (both tested on real hardware); a virtual demo device
-> lets you run the whole stack without hardware.
+> Status: **v0.1 — active development.** Bundled plugins: Lian Li Wireless (TL V2 / SL V3 LCD fans, lighting, fan curves), Lian Li Universal Screen 8.8", ASUS Aura motherboard, ASUS ENE GPU, and ASUS TUF GAMING LC III LCD (all tested on real hardware), plus built-in RAM SMBus lighting (opt-in via PawnIO) and a virtual demo device so you can run the whole stack without hardware.
 
 ## Design principles
 
@@ -20,8 +19,8 @@ and a plugin system so the community can add hardware without rebuilding the app
   REST / MQTT (Home Assistant) / OpenRGB SDK adapters all use the same commands and events.
 - **Safety in the host.** Fan curves, minimum speeds and sensor fail-safes are enforced by the
   engine regardless of which plugin or front-end issued a command.
-- **No kernel drivers by default.** USB HID and GPU I2C (NVIDIA NvAPI) need no admin rights.
-  RAM (SMBus) support will be an opt-in, separate helper (planned).
+- **No kernel drivers by default.** USB HID, WinUSB bulk, GPU I2C (NVIDIA NvAPI), and system sensors (Win32 CPU/RAM, NVML GPU, HWiNFO shared memory) need no admin rights. RAM (SMBus) support is built in via opt-in PawnIO (`ZERORGB_SMBUS_RAM`, requires administrator privileges).
+- **Sleep/resume self-healing.** On Windows, the tray app listens for `WM_POWERBROADCAST` to cleanly release USB/HID handles before S3/S4 sleep and automatically re-enumerate and restore lighting, fan policies, and LCD screens on wake; same-port dead handles are also detected and recovered automatically.
 
 ## Repository layout
 
@@ -29,19 +28,23 @@ and a plugin system so the community can add hardware without rebuilding the app
 |---|---|
 | `crates/zerorgb-core` | Device/capability model, transport and driver contracts (no IO) |
 | `crates/zerorgb-api` | Control plane: commands, queries, events, wire format |
-| `crates/zerorgb-display` | Image pipeline for device screens: decode PNG/JPEG/GIF, rotate, fit, resize, encode (JPEG / raw RGB) |
+| `crates/zerorgb-display` | Screen rendering & encoding pipeline: PNG/JPEG/GIF decode, `tiny-skia` + `ab_glyph` 360° gradient sensor gauges & multi-widget wide panels, SIMD `jpeg-encoder` (JPEG / raw RGB) |
 | `crates/zerorgb-engine` | Lighting effects and fan-curve evaluation with fail-safes |
-| `crates/zerorgb-transport` | HID (hidapi), USB bulk (nusb) and GPU I2C (NvAPI) backends, plus scriptable virtual ones (tests/demo) |
+| `crates/zerorgb-transport` | HID (hidapi), USB bulk (nusb), GPU I2C (NvAPI), and SMBus (PawnIO) backends, plus scriptable virtual ones (tests/demo) |
+| `crates/zerorgb-ram` | Built-in RAM RGB drivers over SMBus (ENE / Kingston / Corsair) |
 | `crates/zerorgb-plugin-host` | Loads plugins and runs them in sandboxed Luau VMs; `plugin_run` example = plugin test harness |
-| `crates/zerorgb-runtime` | Device registry, worker threads, state layers, persistence |
+| `crates/zerorgb-runtime` | Device registry, `SensorHub` (Win32 / NVML / HWiNFO SM2), display playback engine with LRU gauge cache, worker threads, sleep/resume lifecycle, state layers, persistence |
 | `crates/zerorgb-pipe` | Named-pipe adapter (`\\.\pipe\zerorgb`) |
-| `apps/zerorgb` | Tauri v2 desktop app (tray + React/shadcn UI) |
-| `apps/zerorgb-cli` | `zerorgb` command-line client |
-| `plugins/lianli-wireless` | Lian Li wireless TX/RX dongles, e.g. UNI FAN TL V2 (lighting, fan speed, RPM) |
+| `apps/zerorgb` | Tauri v2 desktop app (tray, Windows `WM_POWERBROADCAST` listener, React/shadcn UI v2 with live LCD preview) |
+| `apps/zerorgb-cli` | `zerorgb` command-line client (`devices`, `sensors`, `light`, `fan`, `display`, `settings`, ...) |
+| `plugins/lianli-wireless` | Lian Li wireless TX/RX dongles & TL V2 / SL V3 LCD fan screens (lighting, fan speed, RPM, 400×400 LCD) |
+| `plugins/lianli-universal-screen` | Lian Li Universal Screen 8.8" (`1cbe:a088` 480×1920 LCD + `0416:8050` 60-LED light ring) |
 | `plugins/asus-aura` | ASUS Aura USB motherboard lighting (clean-room; spec in its `docs/protocols`) |
 | `plugins/asus-ene-gpu` | ASUS graphics card lighting: ENE controller over NVIDIA GPU I2C (clean-room; `docs/protocols/ene-smbus-gpu.md`) |
+| `plugins/asus-tuf-lc3-lcd` | ASUS TUF GAMING LC III 360 ARGB LCD cooler screen (`0b05:1c7b` 320×320 HID LCD) |
 | `crates/zerorgb-nvapi-i2c` | NvAPI GPU I2C wrapper (used by the transport's `i2c` backend) |
 | `examples/plugins` | Example plugins (virtual demo devices) |
+| `docs/sensors-and-displays.md` | System `SensorHub`, live LCD `Gauge` / `Panel` rendering, and sleep/resume self-healing |
 | `docs/research` | Research report and roadmap |
 | `tools/tauri-mem-probe` | WebView2 memory measurement tool |
 
@@ -57,12 +60,15 @@ cd apps/zerorgb; npm install; npx tauri dev
 
 # in another terminal
 cargo run -p zerorgb-cli -- devices
+cargo run -p zerorgb-cli -- sensors
 cargo run -p zerorgb-cli -- light set all --effect rainbow_wave --speed 70
 
 # per-device settings and screens (the demo strip has both)
 cargo run -p zerorgb-cli -- settings example.virtual-strip
 cargo run -p zerorgb-cli -- settings example.virtual-strip set leds=90
-cargo run -p zerorgb-cli -- display example.virtual-strip#lcd image examplespluginszerorgb-demo-stripsample.png --fit contain --rotate 90 --brightness 70
+cargo run -p zerorgb-cli -- display example.virtual-strip#lcd image examples\plugins\zerorgb-demo-strip\sample.png --fit contain --rotate 90 --brightness 70
+cargo run -p zerorgb-cli -- display example.virtual-strip#lcd gauge --sensor gpu0:temp --style ring --label GPU --accent ff66ff
+cargo run -p zerorgb-cli -- display example.virtual-strip#lcd panel --layout dashboard --sensors gpu0:temp,gpu0:load,system:cpu.load,system:ram.load
 cargo run -p zerorgb-cli -- display example.virtual-strip#lcd color ff0080
 cargo run -p zerorgb-cli -- display example.virtual-strip#lcd off
 ```
