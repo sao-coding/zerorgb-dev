@@ -40,6 +40,8 @@ enum Cmd {
     Effects,
     /// List plugins.
     Plugins,
+    /// List system sensors and their current values (keys usable in fan curves).
+    Sensors,
     /// Lighting control.
     #[command(subcommand)]
     Light(LightCmd),
@@ -310,6 +312,29 @@ Hardware effects (run by the device itself):
             for p in list {
                 let status = p.error.as_deref().map_or("ok".to_owned(), |e| format!("error: {e}"));
                 t.add_row(vec![p.id.clone(), p.name.clone(), p.version.clone(), status, p.path.clone()]);
+            }
+            println!("{t}");
+            Ok(())
+        }
+        Cmd::Sensors => {
+            let r = query(&mut client, Query::Sensors).await?;
+            let Response::Sensors(list) = &r else { return unexpected(&r) };
+            if json {
+                return print_json(list);
+            }
+            let mut t = table(&["KEY", "LABEL", "VALUE", "SOURCE"]);
+            for s in list {
+                use zerorgb_core::sensor::SensorUnit as U;
+                let unit = match s.unit {
+                    U::Celsius => " °C",
+                    U::Rpm => " RPM",
+                    U::Percent => " %",
+                    U::Watts => " W",
+                    U::Mhz => " MHz",
+                    U::Megabytes => " MB",
+                    U::Other => "",
+                };
+                t.add_row(vec![s.key.clone(), s.label.clone(), format!("{:.1}{unit}", s.value), s.source.clone()]);
             }
             println!("{t}");
             Ok(())

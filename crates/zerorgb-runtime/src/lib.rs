@@ -25,6 +25,7 @@
 //! never block on device IO. Lock order: `devices` -> `state` -> per-device `telemetry`.
 
 mod display;
+pub mod sensors;
 mod state;
 mod worker;
 
@@ -161,6 +162,7 @@ struct Inner {
     events: broadcast::Sender<Event>,
     mgr_tx: Sender<ManagerMsg>,
     started: Instant,
+    sensors: Arc<sensors::SensorHub>,
 }
 
 pub struct Runtime {
@@ -204,7 +206,7 @@ impl Runtime {
         if config.enable_gpu_i2c {
             i2c_backends.push(Arc::new(zerorgb_transport::NvapiI2cBackend::new()));
         }
-        Self::start_inner(config, backends, usb_backends, i2c_backends, factories, summaries, Some(loader))
+        Self::start_inner(config, backends, usb_backends, i2c_backends, factories, summaries, Some(loader), sensors::default_sources())
     }
 
     /// Start with explicit backends and driver factories (embedding and tests).
@@ -216,7 +218,20 @@ impl Runtime {
         factories: Vec<Arc<dyn DriverFactory>>,
         plugin_summaries: Vec<PluginSummary>,
     ) -> anyhow::Result<Arc<Runtime>> {
-        Self::start_inner(config, backends, usb_backends, Vec::new(), factories, plugin_summaries, None)
+        Self::start_inner(config, backends, usb_backends, Vec::new(), factories, plugin_summaries, None, Vec::new())
+    }
+
+    /// [`Runtime::start_with`] plus custom system sensor sources (none by default, so tests
+    /// never touch real hardware sensors).
+    pub fn start_with_sensors(
+        config: RuntimeConfig,
+        backends: Vec<Arc<dyn HidBackend>>,
+        usb_backends: Vec<Arc<dyn UsbBackend>>,
+        factories: Vec<Arc<dyn DriverFactory>>,
+        plugin_summaries: Vec<PluginSummary>,
+        sensor_sources: Vec<Box<dyn zerorgb_core::sensor::SensorSource>>,
+    ) -> anyhow::Result<Arc<Runtime>> {
+        Self::start_inner(config, backends, usb_backends, Vec::new(), factories, plugin_summaries, None, sensor_sources)
     }
 
     /// [`Runtime::start_with`] plus I2C backends.
@@ -228,9 +243,10 @@ impl Runtime {
         factories: Vec<Arc<dyn DriverFactory>>,
         plugin_summaries: Vec<PluginSummary>,
     ) -> anyhow::Result<Arc<Runtime>> {
-        Self::start_inner(config, backends, usb_backends, i2c_backends, factories, plugin_summaries, None)
+        Self::start_inner(config, backends, usb_backends, i2c_backends, factories, plugin_summaries, None, Vec::new())
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn start_inner(
         config: RuntimeConfig,
         hid_backends: Vec<Arc<dyn HidBackend>>,
@@ -239,6 +255,7 @@ impl Runtime {
         factories: Vec<Arc<dyn DriverFactory>>,
         plugin_summaries: Vec<PluginSummary>,
         loader: Option<PluginLoader>,
+        sensor_sources: Vec<Box<dyn zerorgb_core::sensor::SensorSource>>,
     ) -> anyhow::Result<Arc<Runtime>> {
         let user = state::load(&config.state_path);
         let (mgr_tx, mgr_rx) = crossbeam_channel::unbounded();
@@ -256,6 +273,7 @@ impl Runtime {
             events,
             mgr_tx,
             started: Instant::now(),
+            sensors: Arc::new(sensors::SensorHub::start(sensor_sources, sensors::DEFAULT_POLL_INTERVAL)),
         });
         let mgr_inner = Arc::clone(&inner);
         let handle = std::thread::Builder::new()
@@ -277,7 +295,13 @@ impl Runtime {
         }
         // Also done by the manager on exit; repeated here in case it panicked.
         self.inner.stop_all_devices();
+        self.inner.sensors.shutdown();
         self.inner.flush_state(true);
+    }
+
+    /// Shared system sensor hub (fan curves, API, future widgets).
+    pub fn sensors(&self) -> &Arc<sensors::SensorHub> {
+        &self.inner.sensors
     }
 
     /// Plugin dirs and state path in use.
@@ -554,6 +578,7 @@ impl ControlPlane for Runtime {
                 catch_unwind(zerorgb_engine::effects::builtin_effects)
                     .map_err(|_| ApiError::new(ErrorCode::Internal, "effect registry unavailable"))?,
             ),
+            Query::Sensors => Response::Sensors(inner.sensors.list()),
             Query::Plugins => Response::Plugins(inner.plugins.read().clone()),
             Query::Status => Response::Status(StatusInfo {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -1027,6 +1052,7 @@ impl Manager {
             telemetry: Arc::clone(&telemetry),
             desired: state.desired(info),
             generation: self.next_generation.fetch_add(1, Ordering::Relaxed),
+            sensors: Arc::clone(&inner.sensors),
         };
         let generation = ctx.generation;
         let id = &info.id;
