@@ -92,6 +92,8 @@ pub enum Query {
     Effects,
     Plugins,
     Status,
+    /// Current system sensors (usable as `FanCurve.sensor` keys).
+    Sensors,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -101,6 +103,7 @@ pub enum Response {
     Effects(Vec<EffectDescriptor>),
     Plugins(Vec<PluginSummary>),
     Status(StatusInfo),
+    Sensors(Vec<zerorgb_core::sensor::SensorInfo>),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

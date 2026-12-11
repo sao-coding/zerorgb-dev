@@ -1733,4 +1733,74 @@ fn color_correction_maps_driver_output_and_persists_without_altering_snapshot() 
     h2.rt.shutdown();
 }
 
+// ---------------------------------------------------------------------------------------------
+// System sensors (SensorHub) driving fan curves
+// ---------------------------------------------------------------------------------------------
 
+struct FakeSensor(Arc<Mutex<Option<f32>>>);
+
+impl zerorgb_core::sensor::SensorSource for FakeSensor {
+    fn id(&self) -> &str {
+        "fake"
+    }
+    fn poll(&mut self, out: &mut zerorgb_core::sensor::SensorSnapshot) {
+        if let Some(v) = *self.0.lock() {
+            out.readings.insert(
+                "system:cpu.temp".into(),
+                zerorgb_core::sensor::SensorReading { value: v, unit: zerorgb_core::sensor::SensorUnit::Celsius, at: Instant::now() },
+            );
+        }
+    }
+}
+
+#[test]
+fn fan_curve_bound_to_system_sensor_and_stale_fallback() {
+    let backend = Arc::new(FakeBackend::default());
+    backend.plug("a");
+    let log = Arc::new(Mutex::new(Log::default()));
+    let factory = Arc::new(FakeFactory { log: Arc::clone(&log), creates: AtomicUsize::new(0), keepalive_ms: None });
+    let config = RuntimeConfig {
+        plugin_dirs: vec![],
+        state_path: temp_state_path("sensor-fan"),
+        enable_hidapi: false,
+        enable_usb: false,
+        enable_gpu_i2c: false,
+        enable_smbus_ram: false,
+        enable_virtual_demo: false,
+    };
+    let temp = Arc::new(Mutex::new(Some(75.0f32)));
+    let rt = Runtime::start_with_sensors(
+        config,
+        vec![backend as Arc<dyn HidBackend>],
+        vec![],
+        vec![factory],
+        vec![],
+        vec![Box::new(FakeSensor(Arc::clone(&temp)))],
+    )
+    .unwrap();
+    wait_until("device", Duration::from_secs(5), || devices(&rt).len() == 1);
+
+    // The hub lists the sensor for API clients.
+    wait_until("sensor listed", Duration::from_secs(5), || matches!(rt.query(Query::Sensors), Ok(Response::Sensors(l)) if l.len() == 1));
+    let Ok(Response::Sensors(list)) = rt.query(Query::Sensors) else { panic!() };
+    assert_eq!((list[0].key.as_str(), list[0].source.as_str(), list[0].value), ("system:cpu.temp", "fake", 75.0));
+
+    let curve = FanCurve {
+        sensor: "system:cpu.temp".into(),
+        points: vec![CurvePoint { temp_c: 30.0, percent: 30 }, CurvePoint { temp_c: 90.0, percent: 90 }],
+        fallback_percent: 85,
+        hysteresis_c: 2.0,
+    };
+    rt.execute(
+        Command::SetFanPolicy { device: dev_id("a"), channel: "fan1".into(), policy: FanPolicy::Curve(curve), ttl_secs: Some(0) },
+        Origin::Cli,
+    )
+    .unwrap();
+    // 75 °C on a 30->30% .. 90->90% curve is 75%.
+    wait_until("curve duty", Duration::from_secs(5), || log.lock().fan_sets.contains(&("fan1".into(), 75)));
+
+    // Sensor disappears: readings vanish from the next hub cycle -> fail-safe fallback.
+    *temp.lock() = None;
+    wait_until("fallback duty", Duration::from_secs(10), || log.lock().fan_sets.contains(&("fan1".into(), 85)));
+    rt.shutdown();
+}

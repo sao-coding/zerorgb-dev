@@ -5387,6 +5387,7 @@ dependencies = [
  "crossbeam-channel",
  "directories",
  "image",
+ "libloading",
  "parking_lot",
  "serde",
  "serde_json",

@@ -53,6 +53,8 @@ pub(crate) struct WorkerCtx {
     pub desired: Desired,
     /// Unique per spawned worker; lets the manager ignore notes from stale workers.
     pub generation: u64,
+    /// System sensors merged into every fan evaluation.
+    pub sensors: Arc<crate::sensors::SensorHub>,
 }
 
 /// Run a driver call, turning a panic into an error so a buggy plugin cannot kill the worker.
@@ -465,7 +467,8 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
     if ctx.info.fans.is_empty() {
         return Ok(());
     }
-    let mut snapshot = SensorSnapshot::default();
+    // System sensors first; the device's own readings (`device:<id>:<sensor>`) are added on top.
+    let mut snapshot = SensorSnapshot::clone(&ctx.sensors.snapshot());
     match guarded(|| ctx.driver.read_sensors()) {
         Ok(values) => {
             for (sid, value) in values {
