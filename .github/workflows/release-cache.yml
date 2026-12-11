@@ -1,0 +1,53 @@
+name: release cache
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.lock
+      - "**/Cargo.toml"
+      - rust-toolchain.toml
+      - .github/workflows/release-cache.yml
+  schedule:
+    - cron: "0 20 * * 1,4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-cache
+  cancel-in-progress: true
+
+jobs:
+  cache:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/zerorgb/package-lock.json
+      - name: build frontend (for tauri-build)
+        working-directory: apps/zerorgb
+        run: npm ci && npm run build
+      - id: lookup
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+          lookup-only: true
+          save-if: false
+      - id: cache
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: build
+        if: steps.lookup.outputs.cache-hit != 'true'
+        run: cargo build --locked --release -p zerorgb-app -p zerorgb-cli

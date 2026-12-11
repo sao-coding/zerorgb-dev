@@ -1,90 +1,161 @@
-# zerorgb
+<div align="center">
+  <img src="apps/zerorgb/logo.svg" alt="zerorgb logo" width="88" height="88" />
+  <h1>zerorgb</h1>
+  <p>
+    Lightweight, open-source RGB lighting, fan curve, and LCD display control for Windows — written in Rust.
+  </p>
+  <p>
+    <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.zh-TW.md">繁體中文</a>
+  </p>
+  <p>
+    <a href="https://github.com/sao-coding/zerorgb/actions/workflows/ci.yml"><img src="https://github.com/sao-coding/zerorgb/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/sao-coding/zerorgb/releases"><img src="https://img.shields.io/github/v/release/sao-coding/zerorgb?include_prereleases" alt="Release" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg" alt="License" /></a>
+    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6.svg" alt="Platform" />
+  </p>
+</div>
 
-Lightweight, open-source RGB lighting and fan control for Windows, written in Rust.
-An alternative to vendor suites (Armoury Crate, L-Connect 3) with a small background footprint
-and a plugin system so the community can add hardware without rebuilding the app.
+---
 
-> Status: **v0.1 — active development.** Bundled plugins: Lian Li Wireless (TL V2 / SL V3 LCD fans, lighting, fan curves), Lian Li Universal Screen 8.8", ASUS Aura motherboard, ASUS ENE GPU, and ASUS TUF GAMING LC III LCD (all tested on real hardware), plus built-in RAM SMBus lighting (opt-in via PawnIO) and a virtual demo device so you can run the whole stack without hardware.
+An open-source alternative to heavy vendor suites (Armoury Crate, L-Connect 3) with a **~5 MB idle tray footprint** and a **sandboxed Luau plugin system**, so the community can add hardware support without rebuilding the app.
 
-## Design principles
+> **Status: v0.1 (Active Development).** All bundled hardware plugins below have been tested on real hardware, alongside built-in RAM SMBus lighting (opt-in via PawnIO) and virtual demo devices for running the full stack without hardware.
 
-- **Platform, not drivers.** The Rust crates contain no vendor-specific code. Every device is
-  supported by a plugin (`plugin.toml` + a sandboxed Luau script). Official plugins live in
-  [`plugins/`](plugins) and ship next to the executable; anyone can publish a plugin in their
-  own repository and drop it into `%APPDATA%\zerorgb\plugins` (same id overrides the bundled
-  one). See [`docs/plugin-api.md`](docs/plugin-api.md).
-- **Small when idle.** Closing the window destroys the WebView; the tray process stays at
-  roughly 5 MB (measured, see [`docs/research`](docs/research/2026-12-research-report.md) §3.2).
-- **One control plane, many front-ends.** The UI, the `zerorgb` CLI (named pipe), and future
-  REST / MQTT (Home Assistant) / OpenRGB SDK adapters all use the same commands and events.
-- **Safety in the host.** Fan curves, minimum speeds and sensor fail-safes are enforced by the
-  engine regardless of which plugin or front-end issued a command.
-- **No kernel drivers by default.** USB HID, WinUSB bulk, GPU I2C (NVIDIA NvAPI), and system sensors (Win32 CPU/RAM, NVML GPU, HWiNFO shared memory) need no admin rights. RAM (SMBus) support is built in via opt-in PawnIO (`ZERORGB_SMBUS_RAM`, requires administrator privileges).
-- **Sleep/resume self-healing.** On Windows, the tray app listens for `WM_POWERBROADCAST` to cleanly release USB/HID handles before S3/S4 sleep and automatically re-enumerate and restore lighting, fan policies, and LCD screens on wake; same-port dead handles are also detected and recovered automatically.
+---
 
-## Repository layout
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/ui-lighting.png" alt="Lighting control" />
+      <br /><sub><b>Lighting</b> — Per-device &amp; synced effects</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/ui-displays.png" alt="Live LCD gauge preview" />
+      <br /><sub><b>Live LCD Displays</b> — 360° vector sensor gauges &amp; panels</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/ui-fans.png" alt="Fan control" />
+      <br /><sub><b>Fan Control</b> — Curves, fail-safes &amp; live RPM</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Design Principles
+
+- **Platform, not drivers.** Core Rust crates contain no vendor-specific code. Every device is driven by a `plugin.toml` + sandboxed Luau script. Bundled plugins live in [`plugins/`](plugins) next to the executable; user plugins in `%APPDATA%\zerorgb\plugins` override bundled ones with the same ID. See [`docs/plugin-api.md`](docs/plugin-api.md).
+- **Tiny when idle.** Closing the window destroys the WebView; the background tray process stays at roughly **5 MB**.
+- **One control plane, many front-ends.** The desktop UI, `zerorgb` CLI (`\\.\pipe\zerorgb`), and future REST / MQTT / OpenRGB SDK adapters share the exact same commands and events.
+- **Safety in the host.** Fan curves, minimum duty-cycle clamps, and stale-sensor fail-safes are enforced by `zerorgb-engine` regardless of which plugin or front-end issued a command.
+- **No kernel drivers by default.** USB HID, WinUSB bulk, NVIDIA GPU I2C (`NvAPI`), and system sensors (Win32 CPU/RAM, NVML GPU, HWiNFO shared memory) run completely in user mode with no admin rights.
+- **Sleep / resume self-healing.** Listens to Windows `WM_POWERBROADCAST` to cleanly release USB/HID handles before S3/S4 sleep and automatically re-enumerate and restore lighting, fan curves, and LCD screens on wake.
+
+---
+
+## Supported Hardware
+
+| Plugin / Module | Hardware | Capabilities |
+|---|---|---|
+| [`plugins/lianli-wireless`](plugins/lianli-wireless) | Lian Li Wireless TX/RX dongles, TL V2 / SL V3 LCD fans | RGB lighting, fan speed, RPM readout, 400×400 LCD |
+| [`plugins/lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" (`1cbe:a088` / `0416:8050`) | 480×1920 wide LCD + 60-LED light ring |
+| [`plugins/asus-aura`](plugins/asus-aura) | ASUS Aura USB motherboards | Multi-zone RGB lighting (clean-room spec) |
+| [`plugins/asus-ene-gpu`](plugins/asus-ene-gpu) | ASUS graphics cards (ENE over NVIDIA GPU I2C) | GPU RGB lighting (clean-room spec) |
+| [`plugins/asus-tuf-lc3-lcd`](plugins/asus-tuf-lc3-lcd) | ASUS TUF GAMING LC III 360 ARGB LCD (`0b05:1c7b`) | 320×320 HID LCD display |
+| Built-in `zerorgb-ram` | DDR4 / DDR5 RAM over SMBus (ENE / Kingston / Corsair) | RGB lighting (requires [PawnIO](docs/pawnio-and-ram.md)) |
+| [`examples/plugins`](examples/plugins) | Virtual demo strip, fan &amp; dual LCDs | Full-stack testing without hardware (`ZERORGB_DEMO=1`) |
+
+---
+
+## Installation & Quick Start
+
+Download the latest Windows x64 build from [Releases](https://github.com/sao-coding/zerorgb/releases):
+- **Installer (`zerorgb-*-setup.exe`)**: Standard NSIS installer.
+- **Portable (`zerorgb-*-windows-x64-portable.zip`)**: Extract anywhere and run `zerorgb.exe` (includes `zerorgb-cli.exe` and bundled `plugins/`).
+
+### Note on PawnIO & Administrator Privileges (RAM RGB Only)
+- **USB / HID / GPU devices** require **no PawnIO** and **no administrator privileges**.
+- **Motherboard RAM RGB** uses [PawnIO](https://pawnio.eu/) over SMBus, which currently requires **PawnIO installed** and **`zerorgb` launched as Administrator**. See [`docs/pawnio-and-ram.md`](docs/pawnio-and-ram.md) for setup details, UAC-free Task Scheduler autostart, and how to disable SMBus probing (`ZERORGB_SMBUS_RAM=0`).
+
+---
+
+## CLI Quick Reference
+
+`zerorgb-cli` (`zerorgb`) talks to the running tray app over `\\.\pipe\zerorgb`:
+
+```powershell
+zerorgb devices
+zerorgb sensors
+zerorgb light set all --effect rainbow_wave --speed 70
+zerorgb display <TARGET> image path\to\image.png --fit contain --brightness 80
+zerorgb display <TARGET> gauge --sensor gpu0:temp --style ring --label GPU --accent ff66ff
+zerorgb display <TARGET> panel --layout dashboard --sensors gpu0:temp,gpu0:load,system:cpu.load,system:ram.load
+zerorgb display <TARGET> off
+```
+
+---
+
+## Repository Layout
 
 | Path | Purpose |
 |---|---|
-| `crates/zerorgb-core` | Device/capability model, transport and driver contracts (no IO) |
+| `crates/zerorgb-core` | Device/capability model, transport &amp; driver contracts (no IO) |
 | `crates/zerorgb-api` | Control plane: commands, queries, events, wire format |
-| `crates/zerorgb-display` | Screen rendering & encoding pipeline: PNG/JPEG/GIF decode, `tiny-skia` + `ab_glyph` 360° gradient sensor gauges & multi-widget wide panels, SIMD `jpeg-encoder` (JPEG / raw RGB) |
+| `crates/zerorgb-display` | Screen rendering &amp; encoding (`tiny-skia` + `ab_glyph` 360° gauges &amp; panels, SIMD `jpeg-encoder`) |
 | `crates/zerorgb-engine` | Lighting effects and fan-curve evaluation with fail-safes |
-| `crates/zerorgb-transport` | HID (hidapi), USB bulk (nusb), GPU I2C (NvAPI), and SMBus (PawnIO) backends, plus scriptable virtual ones (tests/demo) |
+| `crates/zerorgb-transport` | HID (`hidapi`), USB bulk (`nusb`), GPU I2C (`NvAPI`), SMBus (`PawnIO`), and virtual backends |
 | `crates/zerorgb-ram` | Built-in RAM RGB drivers over SMBus (ENE / Kingston / Corsair) |
-| `crates/zerorgb-plugin-host` | Loads plugins and runs them in sandboxed Luau VMs; `plugin_run` example = plugin test harness |
-| `crates/zerorgb-runtime` | Device registry, `SensorHub` (Win32 / NVML / HWiNFO SM2), display playback engine with LRU gauge cache, worker threads, sleep/resume lifecycle, state layers, persistence |
-| `crates/zerorgb-pipe` | Named-pipe adapter (`\\.\pipe\zerorgb`) |
-| `apps/zerorgb` | Tauri v2 desktop app (tray, Windows `WM_POWERBROADCAST` listener, React/shadcn UI v2 with live LCD preview) |
-| `apps/zerorgb-cli` | `zerorgb` command-line client (`devices`, `sensors`, `light`, `fan`, `display`, `settings`, ...) |
-| `plugins/lianli-wireless` | Lian Li wireless TX/RX dongles & TL V2 / SL V3 LCD fan screens (lighting, fan speed, RPM, 400×400 LCD) |
-| `plugins/lianli-universal-screen` | Lian Li Universal Screen 8.8" (`1cbe:a088` 480×1920 LCD + `0416:8050` 60-LED light ring) |
-| `plugins/asus-aura` | ASUS Aura USB motherboard lighting (clean-room; spec in its `docs/protocols`) |
-| `plugins/asus-ene-gpu` | ASUS graphics card lighting: ENE controller over NVIDIA GPU I2C (clean-room; `docs/protocols/ene-smbus-gpu.md`) |
-| `plugins/asus-tuf-lc3-lcd` | ASUS TUF GAMING LC III 360 ARGB LCD cooler screen (`0b05:1c7b` 320×320 HID LCD) |
-| `crates/zerorgb-nvapi-i2c` | NvAPI GPU I2C wrapper (used by the transport's `i2c` backend) |
-| `examples/plugins` | Example plugins (virtual demo devices) |
-| `docs/sensors-and-displays.md` | System `SensorHub`, live LCD `Gauge` / `Panel` rendering, and sleep/resume self-healing |
-| `docs/research` | Research report and roadmap |
-| `tools/tauri-mem-probe` | WebView2 memory measurement tool |
+| `crates/zerorgb-plugin-host` | Sandboxed Luau plugin loader &amp; `plugin_run` test harness |
+| `crates/zerorgb-runtime` | Device registry, `SensorHub` (Win32 / NVML / HWiNFO SM2), display playback, sleep/resume lifecycle |
+| `crates/zerorgb-pipe` | Named-pipe server (`\\.\pipe\zerorgb`) |
+| `crates/zerorgb-nvapi-i2c` | NvAPI GPU I2C wrapper |
+| `apps/zerorgb` | Tauri v2 desktop app (tray, `WM_POWERBROADCAST`, React + shadcn UI with live LCD preview) |
+| `apps/zerorgb-cli` | `zerorgb` CLI client |
+| `plugins/` | Official bundled hardware plugins |
+| `examples/plugins/` | Virtual demo plugins |
+
+---
+
+## Documentation
+
+- [Plugin API Reference](docs/plugin-api.md) — writing, sandboxing, and testing Luau hardware plugins
+- [System Sensors &amp; Live LCD Displays](docs/sensors-and-displays.md) — `SensorHub`, `Gauge` / `Panel` rendering, sleep/resume self-healing
+- [PawnIO &amp; RAM RGB Privileges](docs/pawnio-and-ram.md) — when PawnIO/admin is needed, workarounds, and anti-cheat notes
+- [Internationalization (i18n)](docs/i18n.md) — UI &amp; plugin localization
+- [Hardware &amp; Protocol Notes](docs/protocols) — clean-room protocol reverse-engineering docs
+- [Contributing &amp; Release Flow](CONTRIBUTING.md) — dev setup, tests, and Knope/changeset workflow
+
+---
 
 ## Development
 
-Requirements: Rust (stable), Node.js 20+, WebView2 runtime (preinstalled on Windows 10/11).
+Requirements: **Rust (stable 1.85+)**, **Node.js 20+**, **WebView2 runtime** (preinstalled on Windows 10/11).
 
 ```powershell
-# run without hardware: virtual demo device + example plugins
+# Run without hardware using virtual demo devices
 $env:ZERORGB_DEMO = "1"
 $env:ZERORGB_PLUGIN_DIRS = "$PWD\examples\plugins"
 cd apps/zerorgb; npm install; npx tauri dev
 
-# in another terminal
+# In another terminal
 cargo run -p zerorgb-cli -- devices
 cargo run -p zerorgb-cli -- sensors
 cargo run -p zerorgb-cli -- light set all --effect rainbow_wave --speed 70
-
-# per-device settings and screens (the demo strip has both)
-cargo run -p zerorgb-cli -- settings example.virtual-strip
-cargo run -p zerorgb-cli -- settings example.virtual-strip set leds=90
-cargo run -p zerorgb-cli -- display example.virtual-strip#lcd image examples\plugins\zerorgb-demo-strip\sample.png --fit contain --rotate 90 --brightness 70
-cargo run -p zerorgb-cli -- display example.virtual-strip#lcd gauge --sensor gpu0:temp --style ring --label GPU --accent ff66ff
-cargo run -p zerorgb-cli -- display example.virtual-strip#lcd panel --layout dashboard --sensors gpu0:temp,gpu0:load,system:cpu.load,system:ram.load
-cargo run -p zerorgb-cli -- display example.virtual-strip#lcd color ff0080
-cargo run -p zerorgb-cli -- display example.virtual-strip#lcd off
 ```
 
-Tests: `cargo test --workspace`, plus the plugins' golden packet tests: `bash tools/check-plugins.sh`.
+Run tests &amp; plugin golden packet verification:
 
-Plugin development without the GUI: `cargo run -p zerorgb-plugin-host --example plugin_run -- <plugin_dir> --fixture <file.json> --do ...`
-(or `--real` for real hardware); see [`docs/plugin-api.md`](docs/plugin-api.md).
+```powershell
+cargo test --workspace --lib --bins
+bash tools/check-plugins.sh
+```
+
+---
 
 ## License
 
-zerorgb is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE)
-(`AGPL-3.0-or-later`).
+`zerorgb` is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE) (`AGPL-3.0-or-later`).
 
-Because the project is GPL-compatible, code and protocol knowledge from GPL-2.0-or-later projects
-(e.g. OpenRGB) may be ported directly; keep the original copyright notices and record the
-source and commit in the component's NOTICE / `protocol_provenance`. GPL-2.0-only code is
-*not* compatible with AGPL-3.0 and must not be copied. Bundled plugins keep their own
-permissive licenses (MIT) where their sources allow it.
+Because the project is GPL-compatible, code and protocol knowledge from GPL-2.0-or-later projects (such as OpenRGB) may be ported with original copyright notices and provenance recorded in the component's `NOTICE` / `protocol_provenance`. GPL-2.0-only code is **not** compatible with AGPL-3.0 and must not be copied. Bundled plugins retain their own permissive licenses (`MIT`) where their sources allow it.

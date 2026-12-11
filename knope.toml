@@ -1,0 +1,46 @@
+# Release flow (see CONTRIBUTING.md "Versioning & Releasing"):
+#   knope document-change   records a change in .changeset/
+#   knope prepare-release   bumps workspace/app versions, updates CHANGELOG.md, deletes
+#                           changesets and commits "chore(release): <version>".
+#                           .github/workflows/version.yml runs this on `release` and opens a PR.
+# Merging that PR makes version.yml tag v<version> and trigger release.yml.
+[package]
+versioned_files = [
+  "Cargo.toml",
+  "apps/zerorgb/package.json",
+  "apps/zerorgb/src-tauri/tauri.conf.json",
+]
+changelog = "CHANGELOG.md"
+
+[github]
+owner = "sao-coding"
+repo = "zerorgb"
+
+[[workflows]]
+name = "document-change"
+
+[[workflows.steps]]
+type = "CreateChangeFile"
+
+[[workflows]]
+name = "prepare-release"
+
+[[workflows.steps]]
+type = "PrepareRelease"
+# Only changesets go into CHANGELOG.md: each PR title would otherwise appear as a second entry.
+ignore_conventional_commits = true
+
+[[workflows.steps]]
+type = "Command"
+command = "git commit -am \"chore(release): $version\""
+
+[workflows.steps.variables]
+"$version" = "Version"
+
+# Manual fallback: bump and update the changelog only, commit and tag by hand.
+[[workflows]]
+name = "release"
+
+[[workflows.steps]]
+type = "PrepareRelease"
+ignore_conventional_commits = true

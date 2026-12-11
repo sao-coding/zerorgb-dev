@@ -1,0 +1,171 @@
+name: release
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version without the leading v, e.g. 0.2.0 or 0.2.0-rc.1
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version without the leading v, e.g. 0.2.0 or 0.2.0-rc.1
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ inputs.version }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
+      TAG: v${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ inputs.version }}
+          persist-credentials: false
+      - name: tag matches workspace versions
+        shell: pwsh
+        run: ./scripts/ci/check-tag.ps1 -Tag $env:TAG
+      - name: toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/zerorgb/package-lock.json
+      - name: build frontend (for tauri-build)
+        working-directory: apps/zerorgb
+        run: npm ci && npm run build
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+          save-if: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: unit tests
+        run: cargo nextest run --locked --workspace --lib --bins
+      - name: plugin golden packet tests
+        shell: bash
+        run: bash tools/check-plugins.sh
+
+  build:
+    runs-on: windows-latest
+    env:
+      TAG: v${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ inputs.version }}
+          persist-credentials: false
+      - name: tag matches workspace versions
+        shell: pwsh
+        run: ./scripts/ci/check-tag.ps1 -Tag $env:TAG
+      - name: toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/zerorgb/package-lock.json
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+          save-if: false
+      - name: install frontend deps
+        working-directory: apps/zerorgb
+        run: npm ci
+      - name: build Tauri app & NSIS installer
+        working-directory: apps/zerorgb
+        run: npx tauri build -- --locked
+      - name: build CLI (zerorgb.exe)
+        run: cargo build --locked --release -p zerorgb-cli
+      - name: stage portable zip & installer
+        shell: pwsh
+        run: |
+          $ver = "${{ inputs.version }}"
+          $base = "zerorgb-$ver-windows-x64"
+          New-Item -ItemType Directory -Force -Path dist, stage/portable | Out-Null
+
+          Copy-Item "target/release/zerorgb-app.exe" "stage/portable/zerorgb-app.exe"
+          Copy-Item "target/release/zerorgb.exe" "stage/portable/zerorgb.exe"
+          Copy-Item "plugins" "stage/portable/plugins" -Recurse
+          Copy-Item "LICENSE" "stage/portable/LICENSE"
+
+          Compress-Archive -Path "stage/portable/*" -DestinationPath "dist/$base-portable.zip" -CompressionLevel Optimal
+
+          $nsis = Get-ChildItem "target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          if (-not $nsis) { throw "NSIS setup.exe not found in target/release/bundle/nsis" }
+          Copy-Item $nsis.FullName "dist/$base-setup.exe"
+
+          Get-ChildItem dist/* -Include *.exe, *.zip -File | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)" | Out-File "$($_.FullName).sha256" -Encoding ascii
+          }
+          Get-ChildItem dist | Format-Table Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    env:
+      TAG: v${{ inputs.version }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ inputs.version }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: actions/attest@v2
+        with:
+          subject-path: |
+            dist/*.exe
+            dist/*.zip
+      - name: release notes
+        shell: pwsh
+        env:
+          GH_REPO: ${{ github.repository }}
+        run: ./scripts/ci/release-notes.ps1 -Version $env:TAG -Out notes.md
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          args=()
+          case "$TAG" in *-*) args+=(--prerelease) ;; esac
+          gh release create "$TAG" dist/*.exe dist/*.zip dist/*.sha256 \
+            --verify-tag --title "$TAG" --notes-file notes.md "${args[@]}"
+
+  notice:
+    needs: publish
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/release-notice.yml
+    with:
+      tag: v${{ inputs.version }}
+      dry_run: false

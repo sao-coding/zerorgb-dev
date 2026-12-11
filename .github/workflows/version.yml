@@ -1,0 +1,149 @@
+name: version
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      prerelease_label:
+        description: Optional prerelease label (e.g. rc, beta); leave empty for stable
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: version
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release: ${{ steps.tag.outputs.release }}
+      version: ${{ steps.tag.outputs.version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: check pending changesets
+        id: cs
+        run: |
+          shopt -s nullglob
+          files=(.changeset/*.md)
+          if [ ${#files[@]} -gt 0 ]; then
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pending=false" >> "$GITHUB_OUTPUT"
+          fi
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if gh api "repos/$GH_REPO/git/ref/tags/v$version" > /dev/null 2>&1; then
+            echo "untagged=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "untagged=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: taiki-e/install-action@v2
+        if: steps.cs.outputs.pending == 'true' && steps.cs.outputs.untagged != 'true'
+        with:
+          tool: knope@0.24.0
+
+      - name: Open or refresh the release PR
+        if: steps.cs.outputs.pending == 'true' && steps.cs.outputs.untagged != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B release
+          args=()
+          cur=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          base="${cur%%-*}"
+          IFS=. read -r major minor _ <<< "$base"
+          if [[ "$cur" == *-* ]]; then
+            if [ -n "${{ inputs.prerelease_label }}" ]; then
+              label="${{ inputs.prerelease_label }}"
+              last=$(git tag -l "v${base}-${label}.*" --sort=-v:refname | head -1)
+              if [ -n "$last" ]; then
+                args=(--override-version "${base}-${label}.$((${last##*.} + 1))")
+              else
+                args=(--override-version "${base}-${label}.0")
+              fi
+            else
+              args=(--override-version "$base")
+            fi
+          elif [ "$major" = 0 ] && grep -qlE '^default:[[:space:]]*minor' .changeset/*.md; then
+            next="0.$((minor + 1)).0"
+            if [ -n "${{ inputs.prerelease_label }}" ]; then
+              label="${{ inputs.prerelease_label }}"
+              last=$(git tag -l "v${next}-${label}.*" --sort=-v:refname | head -1)
+              if [ -n "$last" ]; then
+                args=(--override-version "${next}-${label}.$((${last##*.} + 1))")
+              else
+                args=(--override-version "${next}-${label}.0")
+              fi
+            else
+              args=(--override-version "$next")
+            fi
+          elif [ -n "${{ inputs.prerelease_label }}" ]; then
+            args+=(--prerelease-label "${{ inputs.prerelease_label }}")
+          fi
+          knope prepare-release "${args[@]}"
+          cargo update --workspace
+          git add Cargo.lock apps/zerorgb/package.json apps/zerorgb/src-tauri/tauri.conf.json
+          git commit --amend --no-edit
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          awk -v v="$version" '/^## /{ if (on) exit; if ($2 == v) { on = 1; next } } on' CHANGELOG.md > "$RUNNER_TEMP/body.md"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git" release
+          title="chore(release): $version"
+          n=$(gh pr list --head release --state open --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then
+            gh pr edit "$n" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base main --head release --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi
+
+      - name: Close a stale release PR
+        if: steps.cs.outputs.pending != 'true'
+        run: |
+          for n in $(gh pr list --head release --state open --json number --jq '.[].number'); do
+            gh pr close "$n" --delete-branch --comment "No changesets left on main; closing."
+          done
+
+      - name: Tag the release
+        id: tag
+        if: steps.cs.outputs.pending != 'true' || steps.cs.outputs.untagged == 'true'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh api "repos/$GH_REPO/git/ref/tags/v$version" > /dev/null 2>&1; then
+            echo "v$version already exists"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/v$version" -f sha="$SHA" > /dev/null
+          echo "tagged v$version at $SHA"
+          echo "release=true" >> "$GITHUB_OUTPUT"
+        env:
+          SHA: ${{ github.sha }}
+
+  release:
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+      issues: write
+    uses: ./.github/workflows/release.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
