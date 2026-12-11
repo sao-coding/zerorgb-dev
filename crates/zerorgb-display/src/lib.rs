@@ -12,9 +12,11 @@
 mod gauge;
 mod panel;
 mod glyphs;
+mod font;
 
-pub use gauge::{default_gauge_label, render_gauge, GaugeCache, GaugeKey, GaugeParams, GaugeRenderer, FrameCache, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES};
-pub use panel::{render_panel, PanelKey, PanelParams, PanelRenderer};
+pub use gauge::{default_gauge_label, preview_gauge_jpeg, render_gauge, GaugeCache, GaugeKey, GaugeParams, GaugeRenderer, FrameCache, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES};
+pub use panel::{preview_panel_jpeg, render_panel, PanelKey, PanelParams, PanelRenderer};
+pub use font::has_system_font;
 
 use image::codecs::gif::GifDecoder;
 use image::codecs::jpeg::JpegEncoder;

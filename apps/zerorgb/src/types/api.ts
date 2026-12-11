@@ -69,6 +69,19 @@ export interface SettingDescriptor {
 export type FitMode = "cover" | "contain" | "stretch";
 export type GaugeStyle = "ring" | "minimal";
 export type PanelLayout = "dashboard" | "minimal_bar";
+export type PanelWidgetKind = "ring" | "bar" | "clock" | "value";
+export interface PanelWidget {
+  kind?: PanelWidgetKind;
+  /** Sensor key (ignored for clocks). */
+  sensor?: string;
+  label?: string | null;
+  sublabel?: string | null;
+  min?: number;
+  max?: number;
+  /** Per-widget accent override. */
+  accent?: Rgb | null;
+  accent_end?: Rgb | null;
+}
 export type DisplayMode =
   | { mode: "off" }
   | { mode: "color"; color: Rgb }
@@ -85,6 +98,10 @@ export type DisplayMode =
       background_color?: Rgb;
       /** Image or animated GIF path, dimmed behind the gauge. */
       background?: string | null;
+      /** End color of the sweep gradient (null = derived from the accent). */
+      accent_end?: Rgb | null;
+      text_color?: Rgb;
+      sublabel?: string | null;
     }
   | {
       mode: "panel";
@@ -94,6 +111,8 @@ export type DisplayMode =
       accent?: Rgb;
       background_color?: Rgb;
       background?: string | null;
+      /** Free widget list; replaces layout + sensors when non-empty. */
+      widgets?: PanelWidget[];
     };
 export interface DisplayState {
   mode: DisplayMode;
@@ -113,6 +132,8 @@ export interface DisplayInfo {
   max_bytes?: number | null;
   has_brightness?: boolean;
   keepalive_ms?: number | null;
+  /** Clockwise mounting offset (0/90/180/270) applied after the user's rotation. */
+  rotation_offset?: number;
 }
 
 // ---- core: device ----

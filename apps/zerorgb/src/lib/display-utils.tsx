@@ -7,6 +7,8 @@ import { notify } from "@/lib/notify";
 import { t as tr } from "@/lib/i18n";
 import { errorMessage } from "@/lib/api";
 import { useMediaPreview } from "@/hooks/use-media-preview";
+import { useLivePreview } from "@/hooks/use-live-preview";
+import { send, useAppStore } from "@/store/app-store";
 import { Button } from "@/components/ui/button";
 import type { DisplayInfo, DisplayMode, DisplayState, FitMode } from "@/types/api";
 import {
@@ -35,6 +37,42 @@ export const DISPLAY_FITS: { value: FitMode; key: string }[] = [
   { value: "contain", key: "fitContain" },
   { value: "stretch", key: "fitStretch" },
 ];
+
+/**
+ * Size of the picture the viewer sees: the panel's own size turned by the user's rotation and the
+ * mounting offset (`rotation_offset`). A 480×1920 panel mounted with offset 90 is a 1920×480 bar.
+ */
+export function effectiveSize(
+  info: Pick<DisplayInfo, "width" | "height" | "rotation_offset">,
+  rotation?: number,
+): { width: number; height: number } {
+  const eff = (((rotation ?? 0) + (info.rotation_offset ?? 0)) % 360 + 360) % 360;
+  return eff % 180 === 90 ? { width: info.height, height: info.width } : { width: info.width, height: info.height };
+}
+
+/** Send one draft to the given displays of a device (each keeps its own rotation and, without a brightness control, brightness). */
+export function syncDraftToDisplays(deviceId: string, displayIds: string[], d: DisplayDraft) {
+  const base = toDisplayState(d);
+  if (!base) return;
+  const dev = useAppStore.getState().devices.find((x) => x.info.id === deviceId);
+  for (const id of displayIds) {
+    const info = dev?.info.displays?.find((x) => x.id === id);
+    const cur = dev?.displays?.[id]?.state;
+    void send(
+      {
+        cmd: "set_display",
+        device: deviceId,
+        display: id,
+        state: {
+          ...base,
+          brightness: info?.has_brightness ? base.brightness : (cur?.brightness ?? base.brightness),
+          rotation: cur?.rotation ?? 0,
+        },
+      },
+      deviceId,
+    );
+  }
+}
 
 export const DISPLAY_EXTENSIONS = ["png", "jpg", "jpeg", "gif"];
 
@@ -95,16 +133,23 @@ function mediaErrorText(t: (key: string) => string, preview: ReturnType<typeof u
 }
 
 /**
- * Large upright display preview (never rotated).
- * Width is `min(360px, 100%)` with aspect ratio matching `info.width / info.height`.
+ * Large upright display preview (never rotated). The aspect ratio is the viewer's view of the
+ * panel (rotation and `rotation_offset` included), so a wide 8.8" bar stays a wide bar. Gauges and
+ * panels show the real frame drawn by the runtime when `deviceId` and `displayId` are given.
  */
 export function DisplayStagePreview({
   info,
   mode,
+  rotation,
+  deviceId,
+  displayId,
   className,
 }: {
-  info: Pick<DisplayInfo, "width" | "height" | "shape">;
+  info: Pick<DisplayInfo, "width" | "height" | "shape" | "rotation_offset">;
   mode?: DisplayMode;
+  rotation?: number;
+  deviceId?: string;
+  displayId?: string;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -114,6 +159,9 @@ export function DisplayStagePreview({
   const preview = useMediaPreview(mediaPath);
   const round = info.shape === "circle";
   const bg = mode?.mode === "color" ? mode.color : live ? (live.background_color ?? DEFAULT_SCREEN_BG) : "#000000";
+  const size = effectiveSize(info, rotation);
+  const wide = size.width / size.height > 1.6;
+  const frame = useLivePreview(deviceId && displayId ? { device: deviceId, display: displayId } : undefined, mode, rotation ?? 0);
 
   return (
     <div className={cn("flex w-full items-center justify-center rounded-lg bg-[#0F0F11] p-4", className)}>
@@ -123,8 +171,8 @@ export function DisplayStagePreview({
           !round && "rounded-lg",
         )}
         style={{
-          width: "min(360px, 100%)",
-          aspectRatio: `${info.width} / ${info.height}`,
+          width: wide ? "min(720px, 100%)" : "min(360px, 100%)",
+          aspectRatio: `${size.width} / ${size.height}`,
           borderRadius: round ? "50%" : undefined,
           background: bg,
         }}
@@ -154,6 +202,8 @@ export function DisplayStagePreview({
           )
         ) : mode?.mode === "media" ? (
           <span className="px-4 text-center text-[11px]">{t("displays.noMedia")}</span>
+        ) : live && frame ? (
+          <img src={frame} alt={t("displays.preview")} className="size-full select-none object-fill" />
         ) : live ? (
           <>
             {preview.url && (
@@ -198,10 +248,13 @@ function LivePreviewOverlay({ mode }: { mode: Extract<DisplayMode, { mode: "gaug
 export function DisplayThumbnail({
   info,
   mode,
+  rotation,
 }: {
-  info: Pick<DisplayInfo, "width" | "height" | "shape">;
+  info: Pick<DisplayInfo, "width" | "height" | "shape" | "rotation_offset">;
   mode?: DisplayMode;
+  rotation?: number;
 }) {
+  const size = effectiveSize(info, rotation);
   const live = mode?.mode === "gauge" || mode?.mode === "panel" ? mode : undefined;
   const mediaPath = mode?.mode === "media" ? mode.path : undefined;
   const fit: FitMode = mode?.mode === "media" ? (mode.fit ?? "cover") : "cover";
@@ -218,8 +271,8 @@ export function DisplayThumbnail({
           !round && "rounded-[4px]",
         )}
         style={{
-          width: info.width >= info.height ? 32 : Math.max(12, Math.round((32 * info.width) / info.height)),
-          height: info.height >= info.width ? 32 : Math.max(12, Math.round((32 * info.height) / info.width)),
+          width: size.width >= size.height ? 32 : Math.max(12, Math.round((32 * size.width) / size.height)),
+          height: size.height >= size.width ? 32 : Math.max(12, Math.round((32 * size.height) / size.width)),
           borderRadius: round ? "50%" : undefined,
           background: bg,
         }}
@@ -249,6 +302,7 @@ export function DisplayThumbnail({
 
 /** Legacy frame wrapper kept for compatibility if referenced elsewhere. */
 export function DisplayPreviewFrame({
+  deviceId,
   info,
   state,
   className,
@@ -258,7 +312,16 @@ export function DisplayPreviewFrame({
   state?: DisplayState;
   className?: string;
 }) {
-  return <DisplayStagePreview info={info} mode={state?.mode} className={className} />;
+  return (
+    <DisplayStagePreview
+      info={info}
+      mode={state?.mode}
+      rotation={state?.rotation}
+      deviceId={deviceId}
+      displayId={info.id}
+      className={className}
+    />
+  );
 }
 
 /** Little diagram of how the image sits inside the screen for each fit mode. */

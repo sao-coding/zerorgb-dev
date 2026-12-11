@@ -1,44 +1,61 @@
-//! Widget panels for wide screens (e.g. the 8.8" 1920x480 bar): a 24 hour clock plus up to four
-//! sensors, drawn with `tiny-skia` over a flat color, a dimmed image or an animated GIF.
+//! Widget panels for wide screens (e.g. the 8.8" 1920x480 bar): a free row of widgets (gradient
+//! rings, progress bars, clock, big value cards), drawn with `tiny-skia` and `ab_glyph` text over
+//! a flat color, a dimmed image or an animated GIF.
 //!
-//! Layouts are drawn upright at the size the viewer sees (the panel's `rotation_offset` and the
+//! Panels are drawn upright at the size the viewer sees (the panel's `rotation_offset` and the
 //! user's rotation are applied afterwards, exactly like for gauges and media) and scale with the
 //! panel height, so any landscape rectangle works.
 //!
-//! * `"dashboard"`: clock on the left, one translucent rounded card per sensor with a progress
-//!   ring, a huge value, its unit and a label.
-//! * `"minimal_bar"`: clock on the left, one high-contrast horizontal progress bar per sensor with
-//!   label and a large value.
+//! The widget list comes from [`PanelParams::with_widgets`]. Without one, the legacy `layout` +
+//! `sensors` pair is converted: `"dashboard"` = clock + one ring per sensor, `"minimal_bar"` =
+//! clock + one bar per sensor. All widgets share the width in equal glass cards.
 
+use crate::font;
 use crate::gauge::{
-    centered, color, default_gauge_label, dim_white, finish_frame, paint, ring_widget, round_stroke, segments,
-    upright_size, value_with_unit, Backdrop, FrameCache, GaugeKey, GAUGE_CACHE_CAP, WHITE,
+    auto_sublabel, color, default_gauge_label, derive_end, finish_frame, paint, pill, ring_widget, round_stroke,
+    text_color_alpha, track_color, upright_jpeg, upright_size, value_big, Backdrop, FrameCache, GaugeKey, RingLook, GAUGE_CACHE_CAP,
 };
-use crate::glyphs::{draw_text, text_units, GLYPH_H};
 use crate::{check_args, RenderError, Result};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tiny_skia::{Color, FillRule, Path, PathBuilder, Pixmap, Transform};
-use zerorgb_core::display::{default_panel_sensors, DisplayInfo, EncodedImage, PANEL_LAYOUTS, PANEL_MAX_SLOTS};
+use zerorgb_core::display::{
+    default_panel_sensors, DisplayInfo, EncodedImage, PanelWidget, PanelWidgetKind, PANEL_LAYOUTS, PANEL_MAX_SLOTS,
+    PANEL_MAX_WIDGETS,
+};
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::Rgb;
+
+/// One resolved card.
+#[derive(Debug, Clone, PartialEq)]
+struct Widget {
+    kind: PanelWidgetKind,
+    /// Index into the readings (`None` for clocks).
+    slot: Option<usize>,
+    label: String,
+    sublabel: Option<String>,
+    /// Scale; `None` = natural full scale of the unit, from 0.
+    scale: Option<(f32, f32)>,
+    accent: Rgb,
+    end: Rgb,
+}
 
 /// Everything that decides how a panel looks except the time and the sensor values.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PanelParams {
     pub layout: String,
-    /// Sensor key per slot (1..=[`PANEL_MAX_SLOTS`]).
+    /// Sensor key per reading slot, in widget order (clocks have none).
     pub sensors: Vec<String>,
-    labels: Vec<String>,
+    widgets: Vec<Widget>,
     pub accent: Rgb,
     pub background_color: Rgb,
     pub background: Option<PathBuf>,
 }
 
 impl PanelParams {
-    /// An empty `sensors` list selects the default four; extra entries beyond the slot count are
-    /// ignored.
+    /// Legacy form: an empty `sensors` list selects the default four; extra entries beyond the
+    /// slot count are ignored.
     pub fn new(layout: &str, sensors: &[String], accent: Rgb, background_color: Rgb, background: Option<&str>) -> Result<Self> {
         if !PANEL_LAYOUTS.contains(&layout) {
             return Err(RenderError::Invalid(format!("unknown panel layout {layout:?}")));
@@ -48,44 +65,81 @@ impl PanelParams {
             sensors = default_panel_sensors();
         }
         sensors.truncate(PANEL_MAX_SLOTS);
-        let labels = sensors.iter().map(|s| panel_label(s)).collect();
+        let kind = if layout == "minimal_bar" { PanelWidgetKind::Bar } else { PanelWidgetKind::Ring };
+        let mut widgets = vec![Widget { kind: PanelWidgetKind::Clock, slot: None, label: String::new(), sublabel: None, scale: None, accent, end: derive_end(accent) }];
+        for (i, s) in sensors.iter().enumerate() {
+            widgets.push(Widget { kind, slot: Some(i), label: default_gauge_label(s), sublabel: None, scale: None, accent, end: derive_end(accent) });
+        }
         Ok(Self {
             layout: layout.to_owned(),
             sensors,
-            labels,
+            widgets,
             accent,
             background_color,
             background: background.filter(|b| !b.trim().is_empty()).map(PathBuf::from),
         })
     }
+
+    /// Replace the legacy slots by a free widget list (an empty list changes nothing).
+    pub fn with_widgets(mut self, list: &[PanelWidget]) -> Result<Self> {
+        if list.is_empty() {
+            return Ok(self);
+        }
+        if list.len() > PANEL_MAX_WIDGETS {
+            return Err(RenderError::Invalid(format!("a panel shows at most {PANEL_MAX_WIDGETS} widgets")));
+        }
+        let mut sensors = Vec::new();
+        let mut widgets = Vec::new();
+        for w in list {
+            let accent = w.accent.unwrap_or(self.accent);
+            let end = w.accent_end.unwrap_or_else(|| derive_end(accent));
+            let slot = if w.kind == PanelWidgetKind::Clock {
+                None
+            } else {
+                let key = w.sensor.trim();
+                if key.is_empty() {
+                    return Err(RenderError::Invalid("panel widget needs a sensor".into()));
+                }
+                if !(w.min.is_finite() && w.max.is_finite() && w.max > w.min) {
+                    return Err(RenderError::Invalid("panel widget needs finite min < max".into()));
+                }
+                sensors.push(key.to_owned());
+                Some(sensors.len() - 1)
+            };
+            let label = match w.label.as_deref().map(str::trim) {
+                Some(l) if !l.is_empty() => l.to_owned(),
+                _ => default_gauge_label(&w.sensor),
+            };
+            let sublabel = w.sublabel.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+            // The serde default scale (0..100) means "natural scale of the unit".
+            let scale = (slot.is_some() && !(w.min == 0.0 && w.max == 100.0)).then_some((w.min, w.max));
+            widgets.push(Widget { kind: w.kind, slot, label, sublabel, scale, accent, end });
+        }
+        self.sensors = sensors;
+        self.widgets = widgets;
+        Ok(self)
+    }
 }
 
-/// Slot label: the gauge label plus what is measured when the key says so (`GPU TEMP`, `CPU LOAD`).
-fn panel_label(sensor: &str) -> String {
-    let base = default_gauge_label(sensor);
-    let lower = sensor.to_ascii_lowercase();
-    let tail = lower.rsplit([':', '.', '/']).next().unwrap_or("");
-    let what = match tail {
-        "temp" | "temperature" => "TEMP",
-        "load" | "usage" | "util" => "LOAD",
-        "power" => "POWER",
-        "clock" | "freq" => "CLOCK",
-        _ => "",
-    };
-    if what.is_empty() { base } else { format!("{base} {what}") }
-}
-
-/// What a panel frame depends on: the clock minute and the rounded value of every slot.
+/// What a panel frame depends on: the clock minute and date and the rounded value of every slot.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PanelKey {
     /// Minutes since local midnight (`hour * 60 + minute`).
     pub minute: u16,
+    /// Local date as `yyyymmdd`, 0 = not shown.
+    pub date: u32,
     pub slots: Vec<GaugeKey>,
 }
 
 impl PanelKey {
     pub fn new(minute: u16, slots: Vec<GaugeKey>) -> Self {
-        Self { minute: minute % (24 * 60), slots }
+        Self { minute: minute % (24 * 60), date: 0, slots }
+    }
+
+    /// Also show the date (`yyyymmdd`) on clock widgets.
+    pub fn with_date(mut self, date: u32) -> Self {
+        self.date = date;
+        self
     }
 }
 
@@ -109,7 +163,7 @@ impl PanelRenderer {
         Ok(Self { info: info.clone(), params, rotation, backdrop, cache: PanelCache::new(GAUGE_CACHE_CAP), renders: 0 })
     }
 
-    /// Sensor keys of the slots, in order.
+    /// Sensor keys of the reading slots, in order.
     pub fn sensors(&self) -> &[String] {
         &self.params.sensors
     }
@@ -143,17 +197,7 @@ impl PanelRenderer {
 
     fn render_uncached(&self, key: &PanelKey, idx: usize) -> Result<EncodedImage> {
         let mut pm = self.backdrop.frame(idx).clone();
-        let slots: Vec<Slot> = self
-            .params
-            .labels
-            .iter()
-            .enumerate()
-            .map(|(i, label)| Slot { key: key.slots.get(i).copied().unwrap_or(GaugeKey::NONE), label })
-            .collect();
-        match self.params.layout.as_str() {
-            "minimal_bar" => draw_minimal_bar(&mut pm, key.minute, &slots, self.params.accent),
-            _ => draw_dashboard(&mut pm, key.minute, &slots, self.params.accent),
-        }
+        draw_panel(&mut pm, &self.params.widgets, key);
         finish_frame(&self.info, self.rotation, &pm)
     }
 }
@@ -170,20 +214,23 @@ pub fn render_panel(
     PanelRenderer::new(info, params.clone(), rotation)?.render_uncached(&PanelKey::new(minute, slots), 0)
 }
 
+/// Small upright JPEG of a panel as the viewer sees it (see [`crate::preview_gauge_jpeg`]).
+pub fn preview_panel_jpeg(
+    info: &DisplayInfo,
+    params: &PanelParams,
+    rotation: u16,
+    key: &PanelKey,
+    max_edge: u32,
+) -> Result<Vec<u8>> {
+    check_args(info, rotation)?;
+    let mut pm = Backdrop::still(upright_size(info, rotation), params.background.as_deref(), params.background_color)?.frame(0).clone();
+    draw_panel(&mut pm, &params.widgets, key);
+    upright_jpeg(&pm, max_edge)
+}
+
 // ------------------------------------------------------------------------------------------
 // Drawing
 // ------------------------------------------------------------------------------------------
-
-struct Slot<'a> {
-    key: GaugeKey,
-    label: &'a str,
-}
-
-impl Slot<'_> {
-    fn fraction(&self) -> Option<f32> {
-        self.key.bucket.map(|b| (b as f32 / self.key.default_max()).clamp(0.0, 1.0))
-    }
-}
 
 fn rounded_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<Path> {
     let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
@@ -202,101 +249,130 @@ fn rounded_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<Path> {
     pb.finish()
 }
 
-/// Dark translucent rounded plate with a faint rim: keeps text readable on busy backgrounds.
+/// Dark translucent rounded glass plate with a faint rim: keeps text readable on busy backgrounds.
 fn plate(pm: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, r: f32) {
     if let Some(p) = rounded_rect(x, y, w, h, r) {
-        pm.fill_path(&p, &paint(Color::from_rgba8(8, 10, 16, 120)), FillRule::Winding, Transform::identity(), None);
+        pm.fill_path(&p, &paint(Color::from_rgba8(8, 10, 16, 130)), FillRule::Winding, Transform::identity(), None);
         let mut rim = round_stroke((h.min(w) * 0.008).max(1.0));
         rim.line_cap = tiny_skia::LineCap::Butt;
-        pm.stroke_path(&p, &paint(Color::from_rgba8(255, 255, 255, 34)), &rim, Transform::identity(), None);
+        pm.stroke_path(&p, &paint(Color::from_rgba8(255, 255, 255, 38)), &rim, Transform::identity(), None);
     }
 }
 
-/// `HH:MM` clock centered in the box (`x`, `w`), vertically around `cy`, with an accent underline.
-fn draw_clock(pm: &mut Pixmap, minute: u16, x: f32, w: f32, cy: f32, h: f32, accent: Rgb) {
-    let text = format!("{:02}:{:02}", minute / 60 % 24, minute % 60);
-    let s = (h * 0.36 / GLYPH_H).min(w * 0.9 / text_units(&text));
-    let top = cy - GLYPH_H * s / 2.0 - h * 0.03;
-    draw_text(pm, &text, x + (w - text_units(&text) * s) / 2.0, top, s, WHITE);
-    let bar_w = w * 0.30;
-    let y = top + GLYPH_H * s + h * 0.075;
-    let mut pb = PathBuilder::new();
-    pb.move_to(x + (w - bar_w) / 2.0, y);
-    pb.line_to(x + (w + bar_w) / 2.0, y);
-    if let Some(line) = pb.finish() {
-        pm.stroke_path(&line, &paint(color(accent, 255)), &round_stroke(h * 0.022), Transform::identity(), None);
+const WEEKDAYS: [&str; 7] = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+const MONTHS: [&str; 12] = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+/// `SAT  12 DEC` for `yyyymmdd`; `None` for 0 or an impossible date.
+fn date_text(date: u32) -> Option<String> {
+    let (y, m, d) = ((date / 10_000) as i32, (date / 100 % 100) as usize, date % 100);
+    if y == 0 || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
     }
+    // Sakamoto's day-of-week.
+    const T: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+    let yy = if m < 3 { y - 1 } else { y };
+    let wd = (yy + yy / 4 - yy / 100 + yy / 400 + T[m - 1] + d as i32).rem_euclid(7) as usize;
+    Some(format!("{}  {} {}", WEEKDAYS[wd], d, MONTHS[m - 1]))
 }
 
-fn draw_dashboard(pm: &mut Pixmap, minute: u16, slots: &[Slot], accent: Rgb) {
+fn draw_panel(pm: &mut Pixmap, widgets: &[Widget], key: &PanelKey) {
     let (w, h) = (pm.width() as f32, pm.height() as f32);
     let m = h * 0.07;
-    let clock_w = (w * 0.27).min(h * 1.9);
-    draw_clock(pm, minute, m, clock_w, h / 2.0, h, accent);
-    let n = slots.len().max(1) as f32;
     let gap = h * 0.04;
-    let x0 = m + clock_w + gap;
-    let card_w = ((w - m - x0 - gap * (n - 1.0)) / n).max(1.0);
-    let card_h = h - 2.0 * m;
-    for (i, slot) in slots.iter().enumerate() {
-        let x = x0 + i as f32 * (card_w + gap);
+    let n = widgets.len().max(1) as f32;
+    let card_w = ((w - 2.0 * m - gap * (n - 1.0)) / n).max(1.0);
+    let card_h = (h - 2.0 * m).max(1.0);
+    for (i, wd) in widgets.iter().enumerate() {
+        let x = m + i as f32 * (card_w + gap);
         plate(pm, x, m, card_w, card_h, card_w.min(card_h) * 0.10);
-        let r = card_w.min(card_h) / 2.0 * 0.94;
-        ring_widget(pm, x + card_w / 2.0, m + card_h / 2.0 + r * 0.06, r, slot.fraction(), accent, slot.key, slot.label);
-    }
-}
-
-fn draw_minimal_bar(pm: &mut Pixmap, minute: u16, slots: &[Slot], accent: Rgb) {
-    let (w, h) = (pm.width() as f32, pm.height() as f32);
-    let m = h * 0.07;
-    let clock_w = (w * 0.27).min(h * 1.9);
-    draw_clock(pm, minute, m, clock_w, h / 2.0, h, accent);
-    let n = slots.len().max(1) as f32;
-    let gap = h * 0.035;
-    let x0 = m + clock_w + gap * 1.5;
-    let row_w = (w - m - x0).max(1.0);
-    let row_h = ((h - 2.0 * m - gap * (n - 1.0)) / n).max(1.0);
-    let pad = row_h * 0.22;
-    let label_w = row_w * 0.17;
-    let value_w = row_w * 0.24;
-    for (i, slot) in slots.iter().enumerate() {
-        let y = m + i as f32 * (row_h + gap);
-        plate(pm, x0, y, row_w, row_h, row_h * 0.30);
-        // Label, left.
-        let label_h = row_h * 0.26;
-        let lx = x0 + pad + label_w / 2.0;
-        let cy = y + row_h / 2.0;
-        centered(pm, slot.label, lx, cy - label_h / 2.0, label_h, dim_white());
-        // Bar, middle.
-        let thick = row_h * 0.30;
-        let (bx0, bx1) = (x0 + pad + label_w + pad + thick / 2.0, x0 + row_w - pad - value_w - pad - thick / 2.0);
-        let line = |a: f32, b: f32| {
-            let mut pb = PathBuilder::new();
-            pb.move_to(a, cy);
-            pb.line_to(b, cy);
-            pb.finish()
-        };
-        if let Some(track) = line(bx0, bx1) {
-            pm.stroke_path(&track, &paint(Color::from_rgba8(255, 255, 255, 64)), &round_stroke(thick), Transform::identity(), None);
-        }
-        if let Some(frac) = slot.fraction().filter(|f| *f > 0.0) {
-            for (f0, f1, c) in segments(accent, frac) {
-                if let Some(fg) = line(bx0 + (bx1 - bx0) * f0, bx0 + (bx1 - bx0) * f1) {
-                    pm.stroke_path(&fg, &paint(color(c, 255)), &round_stroke(thick), Transform::identity(), None);
-                }
+        let reading = wd.slot.map_or(GaugeKey::NONE, |s| key.slots.get(s).copied().unwrap_or(GaugeKey::NONE));
+        let frac = reading.bucket.map(|b| {
+            let (lo, hi) = wd.scale.unwrap_or((0.0, reading.default_max()));
+            ((b as f32 - lo) / (hi - lo)).clamp(0.0, 1.0)
+        });
+        let card = Card { x, y: m, w: card_w, h: card_h };
+        match wd.kind {
+            PanelWidgetKind::Ring => {
+                let r = card_w.min(card_h) / 2.0 * 0.94;
+                let look = RingLook { accent: wd.accent, end: wd.end, text: Rgb::WHITE, label: &wd.label, sublabel: wd.sublabel.as_deref() };
+                ring_widget(pm, card.cx(), card.y + card.h / 2.0, r, frac, look, reading);
             }
+            PanelWidgetKind::Bar => draw_bar(pm, &card, wd, frac, reading),
+            PanelWidgetKind::Value => draw_value(pm, &card, wd, reading),
+            PanelWidgetKind::Clock => draw_clock(pm, &card, wd, key),
         }
-        // Value, right.
-        let vh = row_h * 0.50;
-        value_with_unit(pm, slot.key, x0 + row_w - pad - value_w / 2.0, cy - vh / 2.0, vh, value_w);
     }
 }
 
+struct Card {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+}
+
+impl Card {
+    fn cx(&self) -> f32 {
+        self.x + self.w / 2.0
+    }
+
+    /// Y at `f` (0..=1) of the card height.
+    fn at(&self, f: f32) -> f32 {
+        self.y + self.h * f
+    }
+}
+
+fn sub_text(wd: &Widget, key: GaugeKey) -> &str {
+    wd.sublabel.as_deref().unwrap_or_else(|| auto_sublabel(key))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn small_text(pm: &mut Pixmap, text: &str, cx: f32, cy: f32, px: f32, max_w: f32, alpha: f32, bold: bool) {
+    font::draw_text_centered(pm, text, cx, cy, font::fit_px(text, px, max_w, bold), text_color_alpha(Rgb::WHITE, alpha), bold);
+}
+
+fn draw_bar(pm: &mut Pixmap, c: &Card, wd: &Widget, frac: Option<f32>, key: GaugeKey) {
+    let inner = c.w * 0.82;
+    small_text(pm, &wd.label, c.cx(), c.at(0.2), c.h * 0.11, inner, 0.75, true);
+    value_big(pm, key, c.cx(), c.at(0.46), c.h * 0.22, inner, color(Rgb::WHITE, 255));
+    let (x0, x1) = (c.cx() - inner / 2.0, c.cx() + inner / 2.0);
+    let th = c.h * 0.075;
+    pill(pm, x0, x1, c.at(0.68), th, track_color(wd.end), track_color(wd.end), 1.0);
+    if let Some(f) = frac.filter(|f| *f > 0.0) {
+        pill(pm, x0, (x0 + (x1 - x0) * f).max(x0 + th), c.at(0.68), th, wd.accent, wd.end, 1.0);
+    }
+    small_text(pm, sub_text(wd, key), c.cx(), c.at(0.83), c.h * 0.09, inner, 0.6, false);
+}
+
+fn draw_value(pm: &mut Pixmap, c: &Card, wd: &Widget, key: GaugeKey) {
+    let inner = c.w * 0.84;
+    small_text(pm, &wd.label, c.cx(), c.at(0.2), c.h * 0.12, inner, 0.75, true);
+    value_big(pm, key, c.cx(), c.at(0.5), c.h * 0.34, inner, color(Rgb::WHITE, 255));
+    let bw = (c.w * 0.2).min(c.h * 0.4);
+    pill(pm, c.cx() - bw / 2.0, c.cx() + bw / 2.0, c.at(0.71), c.h * 0.035, wd.accent, wd.end, 1.0);
+    small_text(pm, sub_text(wd, key), c.cx(), c.at(0.83), c.h * 0.095, inner, 0.6, false);
+}
+
+fn draw_clock(pm: &mut Pixmap, c: &Card, wd: &Widget, key: &PanelKey) {
+    let inner = c.w * 0.86;
+    let time = format!("{:02}:{:02}", key.minute / 60 % 24, key.minute % 60);
+    let date = date_text(key.date);
+    let ty = if date.is_some() { 0.44 } else { 0.5 };
+    let px = font::fit_px(&time, c.h * 0.40, inner, true);
+    font::draw_text_centered(pm, &time, c.cx(), c.at(ty), px, color(Rgb::WHITE, 255), true);
+    if let Some(d) = &date {
+        small_text(pm, d, c.cx(), c.at(0.68), c.h * 0.10, inner, 0.7, false);
+    }
+    let bw = (c.w * 0.3).min(c.h * 0.6);
+    let y = if date.is_some() { 0.82 } else { 0.72 };
+    pill(pm, c.cx() - bw / 2.0, c.cx() + bw / 2.0, c.at(y), c.h * 0.03, wd.accent, wd.end, 1.0);
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use zerorgb_core::display::{DisplayShape, ImageFormat};
+    use zerorgb_core::display::PanelWidget;
 
     fn wide(offset: u16) -> DisplayInfo {
         // 8.8" bar: 1920x480 landscape, delivered to the device as 480x1920 portrait.
@@ -363,6 +439,49 @@ mod tests {
         assert!(PanelParams::new("nope", &[], Rgb::WHITE, Rgb::BLACK, None).is_err());
     }
 
+
+    fn widget(kind: PanelWidgetKind, sensor: &str) -> PanelWidget {
+        PanelWidget { kind, sensor: sensor.into(), label: None, sublabel: None, min: 0.0, max: 100.0, accent: None, accent_end: None }
+    }
+
+    #[test]
+    fn free_widget_lists_render_one_to_eight_cards() {
+        let info = wide(0);
+        let kinds = [PanelWidgetKind::Ring, PanelWidgetKind::Bar, PanelWidgetKind::Clock, PanelWidgetKind::Value];
+        let mut prev: Option<Vec<u8>> = None;
+        for n in 1..=PANEL_MAX_WIDGETS {
+            let list: Vec<PanelWidget> = (0..n).map(|i| widget(kinds[i % 4], "gpu0:temp")).collect();
+            let p = params("dashboard").with_widgets(&list).unwrap();
+            assert_eq!(p.sensors.len(), list.iter().filter(|w| w.kind != PanelWidgetKind::Clock).count());
+            let f = render_panel(&info, &p, 0, 600, &[Some((55.0, SensorUnit::Celsius)); 8]).unwrap();
+            assert_eq!((f.width, f.height), (1920, 480));
+            assert_eq!(&f.data[..2], &[0xFF, 0xD8]);
+            assert_ne!(prev.replace(f.data.clone()), Some(f.data), "{n} widgets");
+        }
+        assert!(params("dashboard").with_widgets(&vec![widget(PanelWidgetKind::Clock, ""); 9]).is_err());
+        assert!(params("dashboard").with_widgets(&[widget(PanelWidgetKind::Ring, " ")]).is_err());
+        // Empty list keeps the legacy slots.
+        assert_eq!(params("dashboard").with_widgets(&[]).unwrap().sensors, default_panel_sensors());
+    }
+
+    #[test]
+    fn widget_colors_and_date_change_the_frame() {
+        let info = wide(0);
+        let base = params("dashboard").with_widgets(&[widget(PanelWidgetKind::Ring, "a"), widget(PanelWidgetKind::Clock, "")]).unwrap();
+        let mut tinted_w = widget(PanelWidgetKind::Ring, "a");
+        tinted_w.accent = Some(Rgb::new(255, 0, 170));
+        let tinted = params("dashboard").with_widgets(&[tinted_w, widget(PanelWidgetKind::Clock, "")]).unwrap();
+        let rd = [Some((40.0, SensorUnit::Percent))];
+        let a = render_panel(&info, &base, 0, 90, &rd).unwrap();
+        assert_ne!(a.data, render_panel(&info, &tinted, 0, 90, &rd).unwrap().data);
+        let mut r = PanelRenderer::new(&info, base, 0).unwrap();
+        let slots = vec![GaugeKey::from_reading(rd[0])];
+        let d1 = r.frame_at(&PanelKey::new(90, slots.clone()).with_date(20261212), 0).unwrap();
+        let d2 = r.frame_at(&PanelKey::new(90, slots).with_date(0), 0).unwrap();
+        assert_ne!(d1.data, d2.data);
+        assert_eq!(date_text(20261212).as_deref(), Some("SAT  12 DEC"));
+        assert_eq!(date_text(0), None);
+    }
     #[test]
     fn cache_reuses_identical_states() {
         let mut r = PanelRenderer::new(&wide(90), params("dashboard"), 0).unwrap();
@@ -385,5 +504,12 @@ mod tests {
             let f = render_panel(&info, &params(layout), 0, 13 * 60 + 7, &readings(62.0)).unwrap();
             std::fs::write(std::path::Path::new(&dir).join(format!("{layout}.jpg")), &f.data).unwrap();
         }
+        let mixed = [PanelWidgetKind::Clock, PanelWidgetKind::Ring, PanelWidgetKind::Ring, PanelWidgetKind::Bar, PanelWidgetKind::Value]
+            .map(|k| widget(k, if k == PanelWidgetKind::Value { "fan:rpm" } else { "gpu0:temp" }));
+        let p = params("dashboard").with_widgets(&mixed).unwrap();
+        let rd = [Some((67.0, SensorUnit::Celsius)), Some((39.0, SensorUnit::Percent)), Some((11.0, SensorUnit::Percent)), Some((980.0, SensorUnit::Rpm))];
+        let key = PanelKey::new(13 * 60 + 7, rd.iter().map(|r| GaugeKey::from_reading(*r)).collect()).with_date(20261212);
+        let f = PanelRenderer::new(&info, p, 0).unwrap().frame_at(&key, 0).unwrap();
+        std::fs::write(std::path::Path::new(&dir).join("widgets.jpg"), &f.data).unwrap();
     }
 }

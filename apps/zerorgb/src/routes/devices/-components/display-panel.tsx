@@ -12,6 +12,8 @@ import {
   DisplayPreviewFrame,
   FitGlyph,
   MediaPicker,
+  effectiveSize,
+  syncDraftToDisplays,
   toDisplayDraft,
   toDisplayState,
   type DisplayDraft,
@@ -28,11 +30,14 @@ function DisplayCard({
   pluginId,
   info,
   status,
+  siblings,
 }: {
   device: string;
   pluginId: string;
   info: DisplayInfo;
   status?: DisplayStatus;
+  /** Ids of all screens of the device (for "sync to all"). */
+  siblings: string[];
 }) {
   const { t } = useTranslation();
   const tp = useTp();
@@ -56,6 +61,9 @@ function DisplayCard({
 
   const { kind, path, fit, rotation } = draft;
   const round = info.shape === "circle";
+  const eff = effectiveSize(info, rotation);
+  const wide = eff.width / eff.height > 1.6;
+  const syncAll = () => syncDraftToDisplays(device, siblings, draft);
   const previewState = toDisplayState(draft) ?? {
     mode: kind === "media" ? { mode: "media" as const, path, fit } : { mode: "off" as const },
     brightness: draft.brightness,
@@ -74,9 +82,9 @@ function DisplayCard({
           {status?.overridden && <Badge variant="outline">{t("common.overridden")}</Badge>}
         </>
       }
-      bodyClassName="gap-6 md:grid md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]"
+      bodyClassName={cn("gap-6", !wide && "md:grid md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]")}
     >
-      <div className="flex flex-col items-center gap-2">
+      <div className={cn("flex flex-col items-center gap-2", wide && "w-full")}>
         <DisplayPreviewFrame deviceId={device} info={info} state={previewState} />
         <p className="text-xs text-muted-foreground">
           {t("displays.previewInfo", {
@@ -123,8 +131,8 @@ function DisplayCard({
           </div>
         )}
 
-        {kind === "gauge" && <GaugeControls draft={draft} update={update} />}
-        {kind === "panel" && <PanelControls draft={draft} update={update} />}
+        {kind === "gauge" && <GaugeControls draft={draft} update={update} onSyncAll={syncAll} syncCount={siblings.length} />}
+        {kind === "panel" && <PanelControls draft={draft} update={update} onSyncAll={syncAll} syncCount={siblings.length} />}
 
         {kind === "media" && (
           <>
@@ -196,6 +204,7 @@ export function DisplayPanel({ device }: { device: DeviceSnapshot }) {
           pluginId={device.info.plugin_id}
           info={d}
           status={device.displays?.[d.id]}
+          siblings={displays.map((x) => x.id)}
         />
       ))}
     </div>

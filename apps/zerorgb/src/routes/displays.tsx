@@ -17,6 +17,7 @@ import {
   DisplayThumbnail,
   FitGlyph,
   MediaPicker,
+  syncDraftToDisplays,
   toDisplayDraft,
   toDisplayState,
   type DisplayDraft,
@@ -88,7 +89,7 @@ function DisplaysWorkspacePage() {
       sublabel: `${info.width} × ${info.height}`,
       icon: Icon,
       errorMessage: d.status.state === "error" ? d.status.message : undefined,
-      trailing: <DisplayThumbnail info={info} mode={status?.state.mode} />,
+      trailing: <DisplayThumbnail info={info} mode={status?.state.mode} rotation={status?.state.rotation} />,
     };
   });
 
@@ -189,7 +190,13 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
     }
   };
 
-  const previewInfo = targetItems[0]?.info ?? { width: 320, height: 320, shape: "rect" as const };
+  const first = targetItems[0];
+  const previewInfo = first?.info ?? { width: 320, height: 320, shape: "rect" as const };
+  const previewRotation = first?.status?.state.rotation ?? 0;
+  // "Sync to all": every screen of the selected screen's device (needs one selected screen and a sibling).
+  const siblingIds =
+    count === 1 && first ? (first.device.info.displays ?? []).map((x) => x.id) : [];
+  const syncAll = () => first && syncDraftToDisplays(first.device.info.id, siblingIds, draft);
   const previewMode: DisplayMode =
     draft.kind === "media"
       ? { mode: "media", path: draft.path, fit: draft.fit }
@@ -197,7 +204,13 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <DisplayStagePreview info={previewInfo} mode={previewMode} />
+      <DisplayStagePreview
+        info={previewInfo}
+        mode={previewMode}
+        rotation={previewRotation}
+        deviceId={first?.device.info.id}
+        displayId={first?.info.id}
+      />
 
       {count > 1 && sharedDraft === undefined && (
         <p className="text-xs text-muted-foreground">{t("displays.mixedNotice")}</p>
@@ -237,8 +250,12 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
         </div>
       )}
 
-      {draft.kind === "gauge" && <GaugeControls draft={draft} update={update} disabled={count === 0} />}
-      {draft.kind === "panel" && <PanelControls draft={draft} update={update} disabled={count === 0} />}
+      {draft.kind === "gauge" && (
+        <GaugeControls draft={draft} update={update} disabled={count === 0} onSyncAll={syncAll} syncCount={siblingIds.length} />
+      )}
+      {draft.kind === "panel" && (
+        <PanelControls draft={draft} update={update} disabled={count === 0} onSyncAll={syncAll} syncCount={siblingIds.length} />
+      )}
 
       {draft.kind === "media" && (
         <div className="flex flex-col gap-3">

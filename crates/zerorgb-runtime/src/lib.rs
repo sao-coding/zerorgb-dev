@@ -25,6 +25,7 @@
 //! never block on device IO. Lock order: `devices` -> `state` -> per-device `telemetry`.
 
 mod display;
+pub use display::preview_live_jpeg;
 pub mod sensors;
 mod state;
 mod worker;
@@ -611,12 +612,25 @@ fn validate_display_state(state: &zerorgb_core::display::DisplayState) -> Result
             }
             Ok(())
         }
-        zerorgb_core::display::DisplayMode::Panel { layout, sensors, .. } => {
+        zerorgb_core::display::DisplayMode::Panel { layout, sensors, widgets, .. } => {
             if !zerorgb_core::display::PANEL_LAYOUTS.contains(&layout.as_str()) {
                 return Err(invalid(format!("unknown panel layout {layout:?} (supported: {})", zerorgb_core::display::PANEL_LAYOUTS.join(", "))));
             }
             if sensors.len() > zerorgb_core::display::PANEL_MAX_SLOTS {
                 return Err(invalid(format!("a panel shows at most {} sensors", zerorgb_core::display::PANEL_MAX_SLOTS)));
+            }
+            if widgets.len() > zerorgb_core::display::PANEL_MAX_WIDGETS {
+                return Err(invalid(format!("a panel shows at most {} widgets", zerorgb_core::display::PANEL_MAX_WIDGETS)));
+            }
+            for w in widgets {
+                if w.kind != zerorgb_core::display::PanelWidgetKind::Clock {
+                    if w.sensor.trim().is_empty() {
+                        return Err(invalid("panel widget sensor is empty"));
+                    }
+                    if !(w.min.is_finite() && w.max.is_finite() && w.max > w.min) {
+                        return Err(invalid("panel widget needs finite min < max"));
+                    }
+                }
             }
             Ok(())
         }

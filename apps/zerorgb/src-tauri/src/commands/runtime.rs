@@ -1,13 +1,15 @@
 use base64::Engine as _;
 use tauri::{AppHandle, State};
 use zerorgb_api::{ApiError, Command, ControlPlane, ErrorCode, Origin, Query, Response};
-use zerorgb_core::display::FitMode;
+use zerorgb_core::display::{DisplayMode, FitMode};
 
 use crate::profiles::{affected_devices, emit_device_states};
 use crate::state::AppState;
 
 /// Longest edge of the display preview image in pixels.
 const PREVIEW_EDGE: u32 = 256;
+/// Longest edge of live gauge / panel previews (wide 1920x480 panels need the room).
+const LIVE_PREVIEW_EDGE: u32 = 720;
 /// Maximum file size allowed for client-side media preview (32 MiB).
 const MAX_MEDIA_PREVIEW_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -28,7 +30,8 @@ pub fn execute(app: AppHandle, state: State<'_, AppState>, cmd: Command) -> Resu
 }
 
 /// Small data-URL preview of what a screen will show for the media file `path` (the runtime's own
-/// pipeline: rotation, fit mode and panel aspect ratio applied; first frame of a GIF).
+/// pipeline: rotation, fit mode and panel aspect ratio applied; first frame of a GIF). When `mode`
+/// is a gauge or a panel, that mode is drawn with the current (or example) sensor readings instead.
 #[tauri::command]
 pub async fn display_preview(
     state: State<'_, AppState>,
@@ -37,8 +40,10 @@ pub async fn display_preview(
     path: String,
     fit: FitMode,
     rotation: u16,
+    mode: Option<DisplayMode>,
 ) -> Result<String, ApiError> {
-    let Response::Devices(devices) = state.runtime()?.query(Query::Devices)? else {
+    let runtime = state.runtime()?;
+    let Response::Devices(devices) = runtime.query(Query::Devices)? else {
         return Err(ApiError::new(ErrorCode::Internal, "unexpected response"));
     };
     let info = devices
@@ -52,14 +57,14 @@ pub async fn display_preview(
                 format!("no such display: {device}#{display}"),
             )
         })?;
+    let sensors = std::sync::Arc::clone(runtime.sensors());
     let jpeg = tauri::async_runtime::spawn_blocking(move || {
-        zerorgb_display::render_preview_jpeg(
-            &info,
-            std::path::Path::new(&path),
-            fit,
-            rotation,
-            PREVIEW_EDGE,
-        )
+        if let Some(mode) = mode.as_ref().filter(|m| matches!(m, DisplayMode::Gauge { .. } | DisplayMode::Panel { .. })) {
+            if let Some(jpeg) = zerorgb_runtime::preview_live_jpeg(&sensors, &info, mode, rotation, LIVE_PREVIEW_EDGE)? {
+                return Ok(jpeg);
+            }
+        }
+        zerorgb_display::render_preview_jpeg(&info, std::path::Path::new(&path), fit, rotation, PREVIEW_EDGE)
     })
     .await
     .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?

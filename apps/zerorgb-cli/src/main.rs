@@ -472,7 +472,7 @@ Hardware effects (run by the device itself):
                         }
                         None => None,
                     };
-                    DisplayMode::Gauge { style, sensor, label, min, max, accent, background_color: bg, background }
+                    DisplayMode::Gauge { style, sensor, label, min, max, accent, background_color: bg, background, accent_end: None, text_color: Rgb::WHITE, sublabel: None }
                 }
                 DisplayAction::Panel { layout, sensors, accent, bg, background } => {
                     let background = match background {
@@ -485,7 +485,7 @@ Hardware effects (run by the device itself):
                         }
                         None => None,
                     };
-                    DisplayMode::Panel { layout, sensors, accent, background_color: bg, background }
+                    DisplayMode::Panel { layout, sensors, accent, background_color: bg, background, widgets: Vec::new() }
                 }
                 DisplayAction::Off => DisplayMode::Off,
             };

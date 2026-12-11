@@ -28,7 +28,8 @@ use tokio::sync::broadcast;
 use zerorgb_api::{AlertLevel, Event};
 use zerorgb_core::device::DeviceId;
 use zerorgb_core::display::{DisplayInfo, DisplayMode, EncodedImage};
-use chrono::Timelike;
+use chrono::{Datelike, Timelike};
+use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::Rgb;
 use zerorgb_display::{GaugeKey, GaugeParams, GaugeRenderer, MediaFrame, PanelKey, PanelParams, PanelRenderer, RenderError};
 use crate::sensors::SensorHub;
@@ -139,7 +140,7 @@ struct Live {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct LiveKey {
     /// Clock minute of the day (panels only).
-    minute: Option<u16>,
+    minute: Option<(u16, u32)>,
     slots: Vec<GaugeKey>,
 }
 
@@ -171,15 +172,18 @@ impl Renderer {
     fn frame_at(&mut self, key: &LiveKey, idx: usize) -> Result<Arc<EncodedImage>, RenderError> {
         match self {
             Renderer::Gauge(r) => r.frame_at(key.slots.first().copied().unwrap_or(GaugeKey::NONE), idx),
-            Renderer::Panel(r) => r.frame_at(&PanelKey::new(key.minute.unwrap_or(0), key.slots.clone()), idx),
+            Renderer::Panel(r) => {
+                let (minute, date) = key.minute.unwrap_or((0, 0));
+                r.frame_at(&PanelKey::new(minute, key.slots.clone()).with_date(date), idx)
+            }
         }
     }
 }
 
-/// Local time of day in minutes.
-fn local_minute() -> u16 {
+/// Local time of day in minutes and the local date as `yyyymmdd`.
+fn local_minute() -> (u16, u32) {
     let now = chrono::Local::now();
-    (now.hour() * 60 + now.minute()) as u16
+    ((now.hour() * 60 + now.minute()) as u16, now.year() as u32 * 10_000 + now.month() * 100 + now.day())
 }
 
 struct Runner {
@@ -331,17 +335,18 @@ impl Runner {
             return Ok(());
         };
         match &spec.mode {
-            DisplayMode::Gauge { style, sensor, label, min, max, accent, background_color, background } => {
+            DisplayMode::Gauge { style, sensor, label, min, max, accent, background_color, background, accent_end, text_color, sublabel } => {
                 let sensors = vec![sensor.clone()];
                 let rotation = spec.rotation;
                 return self.apply_live(display, &info, spec.clone(), sensors, || {
-                    let params = GaugeParams::new(style, sensor, label.as_deref(), *min, *max, *accent, *background_color, background.as_deref())?;
+                    let params = GaugeParams::new(style, sensor, label.as_deref(), *min, *max, *accent, *background_color, background.as_deref())?
+                        .with_look(*accent_end, *text_color, sublabel.as_deref());
                     GaugeRenderer::new(&info, params, rotation).map(Renderer::Gauge)
                 });
             }
-            DisplayMode::Panel { layout, sensors, accent, background_color, background } => {
+            DisplayMode::Panel { layout, sensors, accent, background_color, background, widgets } => {
                 let rotation = spec.rotation;
-                let params = PanelParams::new(layout, sensors, *accent, *background_color, background.as_deref());
+                let params = PanelParams::new(layout, sensors, *accent, *background_color, background.as_deref()).and_then(|p| p.with_widgets(widgets));
                 let slots = params.as_ref().map(|p| p.sensors.clone()).unwrap_or_default();
                 return self.apply_live(display, &info, spec.clone(), slots, || {
                     PanelRenderer::new(&info, params?, rotation).map(Renderer::Panel)
@@ -441,4 +446,54 @@ impl Runner {
 
 fn single(image: EncodedImage) -> Vec<MediaFrame> {
     vec![MediaFrame { image: Arc::new(image), delay: Duration::ZERO }]
+}
+
+/// Example reading for a sensor key that has no live value (so previews always show something):
+/// `58 °C` for temperatures, `980 RPM` for fans, `120 W` for power, `42 %` otherwise.
+fn sample_reading(sensor: &str) -> (f32, SensorUnit) {
+    let k = sensor.to_ascii_lowercase();
+    if k.contains("temp") {
+        (58.0, SensorUnit::Celsius)
+    } else if k.contains("rpm") || k.contains("fan") || k.contains("pump") {
+        (980.0, SensorUnit::Rpm)
+    } else if k.contains("power") {
+        (120.0, SensorUnit::Watts)
+    } else {
+        (42.0, SensorUnit::Percent)
+    }
+}
+
+/// Upright JPEG preview (longer edge at most `max_edge`) of a gauge or panel mode with the
+/// current sensor readings, falling back to example values for sensors without a fresh reading.
+/// `Ok(None)` for every other mode.
+pub fn preview_live_jpeg(
+    sensors: &SensorHub,
+    info: &DisplayInfo,
+    mode: &DisplayMode,
+    rotation: u16,
+    max_edge: u32,
+) -> Result<Option<Vec<u8>>, RenderError> {
+    let snapshot = sensors.snapshot();
+    let now = Instant::now();
+    let read = |s: &str| -> (f32, SensorUnit) {
+        snapshot
+            .fresh(s, SENSOR_MAX_AGE, now)
+            .and_then(|v| snapshot.readings.get(s).map(|r| (v, r.unit)))
+            .unwrap_or_else(|| sample_reading(s))
+    };
+    match mode {
+        DisplayMode::Gauge { style, sensor, label, min, max, accent, background_color, background, accent_end, text_color, sublabel } => {
+            let params = GaugeParams::new(style, sensor, label.as_deref(), *min, *max, *accent, *background_color, background.as_deref())?
+                .with_look(*accent_end, *text_color, sublabel.as_deref());
+            zerorgb_display::preview_gauge_jpeg(info, &params, rotation, Some(read(sensor)), max_edge).map(Some)
+        }
+        DisplayMode::Panel { layout, sensors: keys, accent, background_color, background, widgets } => {
+            let params = PanelParams::new(layout, keys, *accent, *background_color, background.as_deref())?.with_widgets(widgets)?;
+            let slots = params.sensors.iter().map(|s| GaugeKey::from_reading(Some(read(s)))).collect();
+            let (minute, date) = local_minute();
+            let key = PanelKey::new(minute, slots).with_date(date);
+            zerorgb_display::preview_panel_jpeg(info, &params, rotation, &key, max_edge).map(Some)
+        }
+        _ => Ok(None),
+    }
 }

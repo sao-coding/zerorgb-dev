@@ -107,6 +107,15 @@ pub enum DisplayMode {
         /// Optional static image or animated GIF used as background (dimmed for legibility).
         #[serde(default)]
         background: Option<String>,
+        /// End color of the sweep gradient (`None` = derived from `accent`).
+        #[serde(default)]
+        accent_end: Option<Rgb>,
+        /// Color of the texts (default white).
+        #[serde(default = "default_text_color")]
+        text_color: Rgb,
+        /// Small text below the value (`None` = derived from the sensor unit: TEMP, LOAD, RPM, ...).
+        #[serde(default)]
+        sublabel: Option<String>,
     },
     /// Widget panel for wide screens (e.g. 8.8" 1920x480): system clock plus several sensors.
     Panel {
@@ -126,7 +135,58 @@ pub enum DisplayMode {
         /// Optional static image or animated GIF used as background (dimmed for legibility).
         #[serde(default)]
         background: Option<String>,
+        /// Free widget list. When non-empty it replaces `layout` + `sensors`.
+        #[serde(default)]
+        widgets: Vec<PanelWidget>,
     },
+}
+
+/// What one panel widget shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PanelWidgetKind {
+    /// 360 degree gradient ring with the value inside.
+    Ring,
+    /// Horizontal gradient progress bar.
+    Bar,
+    /// Large time and date.
+    Clock,
+    /// Huge number card.
+    Value,
+}
+
+fn default_widget_kind() -> PanelWidgetKind {
+    PanelWidgetKind::Ring
+}
+
+/// One card of a [`DisplayMode::Panel`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PanelWidget {
+    #[serde(default = "default_widget_kind")]
+    pub kind: PanelWidgetKind,
+    /// Sensor key (ignored for `Clock`).
+    #[serde(default)]
+    pub sensor: String,
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub sublabel: Option<String>,
+    #[serde(default)]
+    pub min: f32,
+    #[serde(default = "default_gauge_max")]
+    pub max: f32,
+    /// Optional per-widget accent override (falls back to the panel `accent`).
+    #[serde(default)]
+    pub accent: Option<Rgb>,
+    #[serde(default)]
+    pub accent_end: Option<Rgb>,
+}
+
+/// Most widgets a panel shows.
+pub const PANEL_MAX_WIDGETS: usize = 8;
+
+fn default_text_color() -> Rgb {
+    Rgb::WHITE
 }
 
 /// Panel layouts the renderer knows.
@@ -207,4 +267,35 @@ pub struct EncodedImage {
     pub width: u32,
     pub height: u32,
     pub data: Vec<u8>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_gauge_and_panel_json_still_loads() {
+        let g: DisplayMode = serde_json::from_str(r##"{"mode":"gauge","sensor":"gpu0:temp","accent":"#ff00aa"}"##).unwrap();
+        let DisplayMode::Gauge { accent_end, text_color, sublabel, .. } = g else { panic!("gauge") };
+        assert_eq!((accent_end, text_color, sublabel), (None, Rgb::WHITE, None));
+        let p: DisplayMode = serde_json::from_str(r#"{"mode":"panel","layout":"dashboard","sensors":["a"]}"#).unwrap();
+        let DisplayMode::Panel { widgets, sensors, .. } = p else { panic!("panel") };
+        assert!(widgets.is_empty());
+        assert_eq!(sensors, ["a"]);
+    }
+
+    #[test]
+    fn panel_widgets_round_trip_with_defaults() {
+        let p: DisplayMode = serde_json::from_str(
+            r##"{"mode":"panel","widgets":[{"sensor":"gpu0:temp"},{"kind":"clock"},{"kind":"bar","sensor":"x","max":3000,"accent":"#112233"}]}"##,
+        )
+        .unwrap();
+        let DisplayMode::Panel { widgets, .. } = &p else { panic!("panel") };
+        assert_eq!(widgets[0].kind, PanelWidgetKind::Ring);
+        assert_eq!((widgets[0].min, widgets[0].max), (0.0, 100.0));
+        assert_eq!(widgets[1].kind, PanelWidgetKind::Clock);
+        assert_eq!(widgets[2].accent, Some(Rgb::new(0x11, 0x22, 0x33)));
+        let back: DisplayMode = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!(back, p);
+    }
 }

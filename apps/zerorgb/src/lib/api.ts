@@ -4,6 +4,7 @@ import type {
   ApiError,
   Command,
   DeviceSnapshot,
+  DisplayMode,
   EffectDescriptor,
   FitMode,
   PluginSummary,
@@ -28,8 +29,14 @@ export const execute = (cmd: Command) => invoke<void>("execute", { cmd });
 export const startupError = () => invoke<string | null>("startup_error");
 
 /** Small data-URL preview of what a screen will show for a media file (runtime pipeline, first GIF frame). */
-export const displayPreview = (device: string, display: string, path: string, fit: FitMode, rotation: number) =>
-  invoke<string>("display_preview", { device, display, path, fit, rotation });
+export const displayPreview = (
+  device: string,
+  display: string,
+  path: string,
+  fit: FitMode,
+  rotation: number,
+  mode?: DisplayMode,
+) => invoke<string>("display_preview", { device, display, path, fit, rotation, mode: mode ?? null });
 
 export async function fetchDevices(): Promise<DeviceSnapshot[]> {
   const r = await query({ query: "devices" });
