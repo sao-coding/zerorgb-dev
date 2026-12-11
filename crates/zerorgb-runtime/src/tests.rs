@@ -1804,3 +1804,111 @@ fn fan_curve_bound_to_system_sensor_and_stale_fallback() {
     wait_until("fallback duty", Duration::from_secs(10), || log.lock().fan_sets.contains(&("fan1".into(), 85)));
     rt.shutdown();
 }
+
+// ---------------------------------------------------------------------------------------------
+// Sensor gauge screens
+// ---------------------------------------------------------------------------------------------
+
+fn gauge_state(sensor: &str) -> DisplayState {
+    DisplayState {
+        mode: DisplayMode::Gauge {
+            style: "ring".into(),
+            sensor: sensor.into(),
+            label: None,
+            min: 0.0,
+            max: 100.0,
+            accent: Rgb::new(0, 229, 255),
+            background_color: Rgb::new(11, 13, 18),
+            background: None,
+        },
+        brightness: 80,
+        rotation: 0,
+    }
+}
+
+#[test]
+fn gauge_display_sends_frames_only_when_the_integer_changes() {
+    let backend = Arc::new(FakeBackend::default());
+    backend.plug("a");
+    let log = Arc::new(Mutex::new(Log::default()));
+    let factory = Arc::new(FakeFactory { log: Arc::clone(&log), creates: AtomicUsize::new(0), keepalive_ms: None });
+    let config = RuntimeConfig {
+        plugin_dirs: vec![],
+        state_path: temp_state_path("sensor-gauge"),
+        enable_hidapi: false,
+        enable_usb: false,
+        enable_gpu_i2c: false,
+        enable_smbus_ram: false,
+        enable_virtual_demo: false,
+    };
+    let temp = Arc::new(Mutex::new(Some(45.0f32)));
+    let rt = Runtime::start_with_sensors(
+        config,
+        vec![backend as Arc<dyn HidBackend>],
+        vec![],
+        vec![factory],
+        vec![],
+        vec![Box::new(FakeSensor(Arc::clone(&temp)))],
+    )
+    .unwrap();
+    wait_until("device", Duration::from_secs(5), || devices(&rt).len() == 1);
+    let frames = || log.lock().display_frames.len();
+
+    assert_eq!(
+        rt.execute(
+            Command::SetDisplay { device: dev_id("a"), display: "lcd".into(), state: gauge_state(" "), ttl_secs: None },
+            Origin::Cli
+        )
+        .unwrap_err()
+        .code,
+        ErrorCode::InvalidArgument
+    );
+
+    rt.execute(
+        Command::SetDisplay { device: dev_id("a"), display: "lcd".into(), state: gauge_state("system:cpu.temp"), ttl_secs: None },
+        Origin::Cli,
+    )
+    .unwrap();
+    wait_until("first gauge frame", Duration::from_secs(6), || frames() >= 1);
+    let first = log.lock().display_frames[0].clone();
+    assert_eq!((first.width, first.height), (8, 8));
+
+    // 45.0 -> 45.2: same integer, nothing is sent (give the hub and the gauge several cycles).
+    *temp.lock() = Some(45.2);
+    std::thread::sleep(Duration::from_millis(3500));
+    assert_eq!(frames(), 1, "same rounded value must not be re-sent");
+
+    // 72 degrees: a new frame follows within a couple of seconds.
+    *temp.lock() = Some(72.0);
+    wait_until("updated gauge frame", Duration::from_secs(8), || frames() >= 2);
+    assert_ne!(log.lock().display_frames[1].data, first.data);
+    std::thread::sleep(Duration::from_millis(2500));
+    assert_eq!(frames(), 2, "stable value is not re-sent");
+
+    // Sensor gone: the gauge switches to its "--" frame.
+    *temp.lock() = None;
+    wait_until("no-reading frame", Duration::from_secs(12), || frames() >= 3);
+    rt.shutdown();
+}
+
+#[test]
+fn gauge_validation_rejects_bad_settings() {
+    let h = start(temp_state_path("gauge-validation"), &["a"]);
+    wait_until("device", Duration::from_secs(5), || devices(&h.rt).len() == 1);
+    let mk = |f: fn(&mut DisplayMode)| {
+        let mut s = gauge_state("gpu0:temp");
+        f(&mut s.mode);
+        s
+    };
+    let cases = [
+        mk(|m| if let DisplayMode::Gauge { sensor, .. } = m { *sensor = "  ".into() }),
+        mk(|m| if let DisplayMode::Gauge { min, max, .. } = m { (*min, *max) = (10.0, 10.0) }),
+        mk(|m| if let DisplayMode::Gauge { max, .. } = m { *max = f32::NAN }),
+        mk(|m| if let DisplayMode::Gauge { style, .. } = m { *style = "bogus".into() }),
+    ];
+    for s in cases {
+        assert_eq!(set_display(&h, s, None).unwrap_err().code, ErrorCode::InvalidArgument);
+    }
+    set_display(&h, gauge_state("gpu0:temp"), None).unwrap();
+    h.rt.shutdown();
+}

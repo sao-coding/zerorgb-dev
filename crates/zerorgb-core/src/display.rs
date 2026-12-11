@@ -82,6 +82,47 @@ pub enum DisplayMode {
         #[serde(default)]
         fit: FitMode,
     },
+    /// Live sensor gauge drawn by the runtime (refreshed about once per second).
+    Gauge {
+        /// Built-in gauge style id: `"ring"` (default) or `"minimal"`.
+        #[serde(default = "default_gauge_style")]
+        style: String,
+        /// Sensor key from the sensor hub, e.g. `"gpu0:temp"`, `"system:cpu.temp"`, `"system:cpu.load"`.
+        sensor: String,
+        /// Optional short label (defaults to a name derived from the sensor key, e.g. `GPU`, `CPU`).
+        #[serde(default)]
+        label: Option<String>,
+        /// Gauge scale minimum.
+        #[serde(default)]
+        min: f32,
+        /// Gauge scale maximum.
+        #[serde(default = "default_gauge_max")]
+        max: f32,
+        /// Primary accent color (arc / highlight).
+        #[serde(default = "default_gauge_accent")]
+        accent: Rgb,
+        /// Background color (used when `background` is `None`).
+        #[serde(default)]
+        background_color: Rgb,
+        /// Optional static image used as background (dimmed for legibility).
+        #[serde(default)]
+        background: Option<String>,
+    },
+}
+
+/// Gauge styles the renderer knows.
+pub const GAUGE_STYLES: [&str; 2] = ["ring", "minimal"];
+
+pub fn default_gauge_style() -> String {
+    "ring".into()
+}
+
+fn default_gauge_max() -> f32 {
+    100.0
+}
+
+fn default_gauge_accent() -> Rgb {
+    Rgb::new(0x00, 0xe5, 0xff)
 }
 
 impl Default for DisplayMode {

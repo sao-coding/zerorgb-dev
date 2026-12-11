@@ -9,6 +9,11 @@
 //! (never from a device worker) and the `plugin_run` harness calls the very same functions, so
 //! plugin authors see exactly the bytes the app would send.
 
+mod gauge;
+mod glyphs;
+
+pub use gauge::{default_gauge_label, render_gauge, GaugeCache, GaugeKey, GaugeParams, GaugeRenderer, GAUGE_CACHE_CAP};
+
 use image::codecs::gif::GifDecoder;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::{self, FilterType};
@@ -241,9 +246,8 @@ fn encode_jpeg(img: &RgbImage, max_bytes: Option<u32>) -> Result<Vec<u8>> {
     let mut last = 0usize;
     for q in JPEG_QUALITIES {
         let mut out = Vec::with_capacity(32 * 1024);
-        JpegEncoder::new_with_quality(&mut Cursor::new(&mut out), q)
-            .encode_image(img)
-            .map_err(decode_err)?;
+        let (w, h) = (u16::try_from(img.width()).map_err(decode_err)?, u16::try_from(img.height()).map_err(decode_err)?);
+        jpeg_encoder::Encoder::new(&mut out, q).encode(img.as_raw(), w, h, jpeg_encoder::ColorType::Rgb).map_err(decode_err)?;
         match max_bytes {
             Some(max) if out.len() > max as usize => last = out.len(),
             _ => return Ok(out),

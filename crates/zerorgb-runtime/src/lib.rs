@@ -599,6 +599,18 @@ fn validate_display_state(state: &zerorgb_core::display::DisplayState) -> Result
         zerorgb_core::display::DisplayMode::Media { path, .. } if path.trim().is_empty() => {
             Err(invalid("media path is empty"))
         }
+        zerorgb_core::display::DisplayMode::Gauge { style, sensor, min, max, .. } => {
+            if sensor.trim().is_empty() {
+                return Err(invalid("gauge sensor is empty"));
+            }
+            if !(min.is_finite() && max.is_finite() && max > min) {
+                return Err(invalid("gauge needs finite min < max"));
+            }
+            if !zerorgb_core::display::GAUGE_STYLES.contains(&style.as_str()) {
+                return Err(invalid(format!("unknown gauge style {style:?} (supported: {})", zerorgb_core::display::GAUGE_STYLES.join(", "))));
+            }
+            Ok(())
+        }
         _ => Ok(()),
     }
 }

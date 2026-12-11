@@ -151,6 +151,33 @@ enum DisplayAction {
         #[arg(value_parser = parse_color)]
         color: Rgb,
     },
+    /// Live sensor gauge (see `zerorgb sensors` for keys), e.g. `gauge --sensor gpu0:temp --label GPU`.
+    Gauge {
+        /// Sensor key, e.g. gpu0:temp, system:cpu.temp, system:cpu.load.
+        #[arg(long)]
+        sensor: String,
+        /// Gauge style: ring (default) or minimal.
+        #[arg(long, default_value = "ring")]
+        style: String,
+        /// Short label under the value (default: derived from the sensor).
+        #[arg(long)]
+        label: Option<String>,
+        /// Scale minimum.
+        #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
+        min: f32,
+        /// Scale maximum.
+        #[arg(long, default_value_t = 100.0, allow_negative_numbers = true)]
+        max: f32,
+        /// Accent color, rrggbb.
+        #[arg(long, value_parser = parse_color, default_value = "00e5ff")]
+        accent: Rgb,
+        /// Background color, rrggbb.
+        #[arg(long = "bg", value_parser = parse_color, default_value = "0b0d12")]
+        bg: Rgb,
+        /// Background image (JPEG, PNG or the first frame of a GIF), dimmed for legibility.
+        #[arg(long)]
+        background: Option<PathBuf>,
+    },
     /// Black screen (and backlight off where supported).
     Off,
 }
@@ -415,6 +442,19 @@ Hardware effects (run by the device itself):
                     DisplayMode::Media { path: path.display().to_string(), fit: fit.into() }
                 }
                 DisplayAction::Color { color } => DisplayMode::Color { color },
+                DisplayAction::Gauge { sensor, style, label, min, max, accent, bg, background } => {
+                    let background = match background {
+                        Some(p) => {
+                            let p = std::path::absolute(&p).map_err(|e| ApiError::new(ErrorCode::InvalidArgument, format!("{}: {e}", p.display())))?;
+                            if !p.is_file() {
+                                return Err(ApiError::new(ErrorCode::NotFound, format!("no such file: {}", p.display())).into());
+                            }
+                            Some(p.display().to_string())
+                        }
+                        None => None,
+                    };
+                    DisplayMode::Gauge { style, sensor, label, min, max, accent, background_color: bg, background }
+                }
                 DisplayAction::Off => DisplayMode::Off,
             };
             let state = DisplayState {
@@ -644,6 +684,7 @@ fn describe_display_mode(m: &DisplayMode) -> String {
         DisplayMode::Off => "off".into(),
         DisplayMode::Color { color } => format!("color {}", color.to_hex()),
         DisplayMode::Media { path, fit } => format!("media {path} ({})", format!("{fit:?}").to_lowercase()),
+        DisplayMode::Gauge { style, sensor, .. } => format!("gauge {style} {sensor}"),
     }
 }
 

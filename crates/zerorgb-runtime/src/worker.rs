@@ -115,7 +115,7 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
     let engine = if ctx.info.displays.is_empty() {
         None
     } else {
-        DisplayEngine::spawn(id.clone(), &ctx.info.displays, ctx.self_tx.clone(), ctx.events.clone())
+        DisplayEngine::spawn(id.clone(), &ctx.info.displays, ctx.self_tx.clone(), ctx.events.clone(), Arc::clone(&ctx.sensors))
     };
     let mut displays: HashMap<String, DisplayRun> = HashMap::new();
     let mut lut = ctx.desired.color_correction.lut();
