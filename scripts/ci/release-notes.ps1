@@ -36,6 +36,7 @@ $notes += ""
 $notes += "## Downloads"
 $notes += "- **Installer (`*-setup.exe`)**: Standard Windows x64 NSIS installer."
 $notes += "- **Portable (`*-windows-x64-portable.zip`)**: Extract anywhere and run `zerorgb-app.exe` (includes `zerorgb.exe` CLI and bundled `plugins/`)."
+$notes += "- **CLI only (`*-windows-x64-cli.zip`)**: Standalone `zerorgb.exe` command-line client for headless/scripted control."
 $notes += ""
 $notes += "> **Note**: USB, HID, and GPU devices require **no PawnIO** and **no administrator privileges**. Only motherboard RAM RGB requires [PawnIO](https://pawnio.eu/) and administrator privileges — see [docs/pawnio-and-ram.md](https://github.com/$env:GH_REPO/blob/$Version/docs/pawnio-and-ram.md)."
 

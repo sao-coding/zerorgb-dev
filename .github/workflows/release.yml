@@ -95,14 +95,18 @@ jobs:
         run: |
           $ver = "${{ inputs.version }}"
           $base = "zerorgb-$ver-windows-x64"
-          New-Item -ItemType Directory -Force -Path dist, stage/portable | Out-Null
+          New-Item -ItemType Directory -Force -Path dist, stage/portable, stage/cli | Out-Null
 
           Copy-Item "target/release/zerorgb-app.exe" "stage/portable/zerorgb-app.exe"
           Copy-Item "target/release/zerorgb.exe" "stage/portable/zerorgb.exe"
           Copy-Item "plugins" "stage/portable/plugins" -Recurse
           Copy-Item "LICENSE" "stage/portable/LICENSE"
 
+          Copy-Item "target/release/zerorgb.exe" "stage/cli/zerorgb.exe"
+          Copy-Item "LICENSE" "stage/cli/LICENSE"
+
           Compress-Archive -Path "stage/portable/*" -DestinationPath "dist/$base-portable.zip" -CompressionLevel Optimal
+          Compress-Archive -Path "stage/cli/*" -DestinationPath "dist/$base-cli.zip" -CompressionLevel Optimal
 
           $nsis = Get-ChildItem "target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
           if (-not $nsis) { throw "NSIS setup.exe not found in target/release/bundle/nsis" }
