@@ -31,7 +31,7 @@ for fixture in "$here"/tests/fixtures/*.json; do
     || echo "(plugin_run exited non-zero for $name)"
   if [ "$mode" = update ]; then
     cp "$out" "$expected"; echo "updated $name"
-  elif diff -u "$expected" "$out" > "$tmp/$name.diff"; then
+  elif diff -u --strip-trailing-cr "$expected" "$out" > "$tmp/$name.diff"; then
     echo "ok   $name"
   else
     echo "FAIL $name"; head -40 "$tmp/$name.diff"; fail=1
