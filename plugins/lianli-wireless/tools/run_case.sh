@@ -25,7 +25,7 @@ if [ "$mode" = gen ]; then
   exit 0
 fi
 args=()
-while IFS= read -r a; do [ -n "$a" ] && args+=(--do "$a"); done < "$actions"
+while IFS= read -r a || [ -n "$a" ]; do a="${a%$'\r'}"; [ -n "$a" ] && args+=(--do "$a"); done < "$actions"
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 "$PLUGIN_RUN" "$here" --fixture "$fixture" "${args[@]}" > "$log" 2>/dev/null || echo "(plugin_run exited non-zero)"

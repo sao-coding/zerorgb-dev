@@ -21,7 +21,7 @@ for fixture in "$here"/tests/fixtures/*.json; do
   expected="$here/tests/expected/$name.txt"
   [ -f "$actions" ] || continue
   args=()
-  while IFS= read -r a || [ -n "$a" ]; do [ -n "$a" ] && args+=(--do "$a"); done < "$actions"
+  while IFS= read -r a || [ -n "$a" ]; do a="${a%$'\r'}"; [ -n "$a" ] && args+=(--do "$a"); done < "$actions"
   settings=()
   if [ -f "$here/tests/fixtures/$name.settings" ]; then
     while IFS= read -r s || [ -n "$s" ]; do s="${s%$'\r'}"; [ -n "$s" ] && settings+=(--setting "$s"); done < "$here/tests/fixtures/$name.settings"

@@ -40,7 +40,7 @@ if [ "$supported" = 0 ]; then
   plugin="$scratch"; args=(); for a in "${mapped[@]}"; do args+=(--do "$a"); done
   echo "(emulated display actions)"
 else
-  args=(); while IFS= read -r a; do [ -n "$a" ] && args+=(--do "$a"); done < "$actions"
+  args=(); while IFS= read -r a || [ -n "$a" ]; do a="${a%$'\r'}"; [ -n "$a" ] && args+=(--do "$a"); done < "$actions"
 fi
 
 log="$(mktemp)"
