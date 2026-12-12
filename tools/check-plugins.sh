@@ -11,7 +11,7 @@ for dir in "$root"/plugins/*/; do
   name="$(basename "$dir")"
   if [ -x "$dir/tools/run_all.sh" ] || [ -f "$dir/tools/run_all.sh" ]; then
     echo "### $name"
-    bash "$dir/tools/run_all.sh" check > "$root/target/check-$name.log" 2>&1 && echo "ok" || { echo "FAILED (see target/check-$name.log)"; fail=1; }
+    bash "$dir/tools/run_all.sh" check > "$root/target/check-$name.log" 2>&1 && echo "ok" || { echo "FAILED (see target/check-$name.log)"; head -n 40 "$root/target/check-$name.log"; fail=1; }
   fi
 done
 exit $fail
