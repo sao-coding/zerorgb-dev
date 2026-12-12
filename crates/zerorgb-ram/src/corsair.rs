@@ -206,7 +206,7 @@ fn test_corsair_dram(bus: &dyn SmbusBus, addr: u8) -> bool {
     let Ok(r43) = bus.read_byte_data(addr, 0x43) else {
         return false;
     };
-    if !matches!(r43, 0x1A | 0x1B | 0x1C) {
+    if !matches!(r43, 0x1A..=0x1C) {
         return false;
     }
     let Ok(r44) = bus.read_byte_data(addr, 0x44) else {
@@ -408,6 +408,7 @@ impl CorsairDramDriver {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn set_effect(
         &mut self,
         mode: u8,

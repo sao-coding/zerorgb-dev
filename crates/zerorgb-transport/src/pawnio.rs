@@ -408,8 +408,8 @@ mod win {
                 let mut raw = [0u8; 40];
                 let copy_len = in_data.len().min(raw.len());
                 raw[..copy_len].copy_from_slice(&in_data[..copy_len]);
-                for (i, chunk) in raw.chunks_exact(8).enumerate() {
-                    in_buf[4 + i] = u64::from_le_bytes(chunk.try_into().unwrap());
+                for (i, chunk) in raw.as_chunks::<8>().0.iter().enumerate() {
+                    in_buf[4 + i] = u64::from_le_bytes(*chunk);
                 }
             }
 

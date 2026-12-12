@@ -536,7 +536,7 @@ mod tests {
         raw2[0x17] = 3;
         raw2[0x18] = 4;
         raw2[0x1A] = 5;
-        raw2.extend_from_slice(b"DIMM_A1\0P0 CHANNEL A\0Team Group Inc\000001234\0UD5-6000\0\0");
+        raw2.extend_from_slice(b"DIMM_A1\0P0 CHANNEL A\0Team Group Inc\x0000001234\0UD5-6000\0\0");
         raw2.extend_from_slice(&[127, 4, 0, 0, 0, 0]);
         let dimms = parse_smbios_type17(&raw2);
         assert_eq!(dimms.len(), 1);
