@@ -152,7 +152,8 @@ pub fn detect_ram_drivers_streaming_with_smbios(
             continue;
         }
         let mut claimed_addrs = reserved_pmic_addrs(&spd_slots);
-        let reserved_fmt: Vec<String> = claimed_addrs.iter().map(|a| format!("0x{a:02X}")).collect();
+        let reserved_fmt: Vec<String> =
+            claimed_addrs.iter().map(|a| format!("0x{a:02X}")).collect();
         tracing::debug!(
             bus = %bus.info().path,
             reserved = ?reserved_fmt,
@@ -266,7 +267,10 @@ mod tests {
 
     impl SmbusSlave for MockDdr5BusSlave {
         fn read_byte(&mut self, addr: u8) -> Result<u8> {
-            if addr == self.ene_addr || self.occupied_addrs.contains(&addr) || (self.trap_0x4f && addr == 0x4F) {
+            if addr == self.ene_addr
+                || self.occupied_addrs.contains(&addr)
+                || (self.trap_0x4f && addr == 0x4F)
+            {
                 Ok(0)
             } else {
                 Err(Error::Transport("nak".into()))

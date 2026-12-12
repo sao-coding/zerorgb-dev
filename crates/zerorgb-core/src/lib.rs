@@ -24,5 +24,8 @@ pub mod transport;
 
 pub use color::Rgb;
 pub use device::{DeviceId, DeviceInfo, FanChannelInfo, SensorInfo, ZoneInfo, ZoneKind};
-pub use driver::{ClaimPlan, DeviceDriver, DriverFactory, LightingFrame, LoopAnimation, OpenedEndpoint, PlannedEndpoint, PRIMARY_ROLE};
+pub use driver::{
+    ClaimPlan, DeviceDriver, DriverFactory, LightingFrame, LoopAnimation, OpenedEndpoint,
+    PlannedEndpoint, PRIMARY_ROLE,
+};
 pub use error::{Error, Result};

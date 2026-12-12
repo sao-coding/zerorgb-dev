@@ -210,23 +210,53 @@ impl NvApi {
     }
 
     /// One write transaction to (`gpu`, `port`, 7-bit `address`). Exactly one NvAPI call.
-    pub fn write(&self, gpu: &Gpu, port: u8, address: u8, reg: Option<u8>, data: &[u8]) -> Result<()> {
+    pub fn write(
+        &self,
+        gpu: &Gpu,
+        port: u8,
+        address: u8,
+        reg: Option<u8>,
+        data: &[u8],
+    ) -> Result<()> {
         if address > 0x7F {
             return Err(Error::InvalidArgument("I2C address must be 7-bit"));
         }
         // Copy so the driver never receives a pointer derived from a shared reference.
         let mut buf = data.to_vec();
-        self.transfer(true, gpu.handle, port, address, reg, buf.as_mut_ptr(), buf.len())
+        self.transfer(
+            true,
+            gpu.handle,
+            port,
+            address,
+            reg,
+            buf.as_mut_ptr(),
+            buf.len(),
+        )
     }
 
     /// One read transaction from (`gpu`, `port`, 7-bit `address`). Exactly one NvAPI call.
     /// On error `buf` is left untouched.
-    pub fn read(&self, gpu: &Gpu, port: u8, address: u8, reg: Option<u8>, buf: &mut [u8]) -> Result<()> {
+    pub fn read(
+        &self,
+        gpu: &Gpu,
+        port: u8,
+        address: u8,
+        reg: Option<u8>,
+        buf: &mut [u8],
+    ) -> Result<()> {
         if address > 0x7F {
             return Err(Error::InvalidArgument("I2C address must be 7-bit"));
         }
         let mut tmp = vec![0u8; buf.len()];
-        self.transfer(false, gpu.handle, port, address, reg, tmp.as_mut_ptr(), tmp.len())?;
+        self.transfer(
+            false,
+            gpu.handle,
+            port,
+            address,
+            reg,
+            tmp.as_mut_ptr(),
+            tmp.len(),
+        )?;
         buf.copy_from_slice(&tmp);
         Ok(())
     }
@@ -310,7 +340,8 @@ impl NvI2cDevice<'_> {
 
 impl I2cBus for NvI2cDevice<'_> {
     fn i2c_write(&mut self, reg: Option<u8>, data: &[u8]) -> Result<()> {
-        self.api.write(&self.gpu, self.port, self.address, reg, data)
+        self.api
+            .write(&self.gpu, self.port, self.address, reg, data)
     }
 
     fn i2c_read(&mut self, reg: Option<u8>, buf: &mut [u8]) -> Result<()> {

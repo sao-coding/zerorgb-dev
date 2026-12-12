@@ -48,7 +48,7 @@ An open-source alternative to heavy vendor suites (Armoury Crate, L-Connect 3) w
 
 - **Platform, not drivers.** Core Rust crates contain no vendor-specific code. Every device is driven by a `plugin.toml` + sandboxed Luau script. Bundled plugins live in [`plugins/`](plugins) next to the executable; user plugins in `%APPDATA%\zerorgb\plugins` override bundled ones with the same ID. See [`docs/plugin-api.md`](docs/plugin-api.md).
 - **Tiny when idle.** Closing the window destroys the WebView; the background tray process stays at roughly **5 MB**.
-- **One control plane, many front-ends.** The desktop UI, `zerorgb` CLI (`\\.\pipe\zerorgb`), and future REST / MQTT / OpenRGB SDK adapters share the exact same commands and events.
+- **One control plane, many front-ends.** The desktop UI, `zerorgb` CLI (`\\.\pipe\zerorgb`), [HTTP + WebSocket API](docs/api.md), [MQTT device adapter](docs/mqtt.md), [OpenRGB SDK server](docs/openrgb.md), and [Home Assistant integration](integrations/home-assistant/README.md) share the exact same commands and events.
 - **Safety in the host.** Fan curves, minimum duty-cycle clamps, and stale-sensor fail-safes are enforced by `zerorgb-engine` regardless of which plugin or front-end issued a command.
 - **No kernel drivers by default.** USB HID, WinUSB bulk, NVIDIA GPU I2C (`NvAPI`), and system sensors (Win32 CPU/RAM, NVML GPU, HWiNFO shared memory) run completely in user mode with no admin rights.
 - **Sleep / resume self-healing.** Listens to Windows `WM_POWERBROADCAST` to cleanly release USB/HID handles before S3/S4 sleep and automatically re-enumerate and restore lighting, fan curves, and LCD screens on wake.
@@ -110,9 +110,13 @@ zerorgb display <TARGET> off
 | `crates/zerorgb-plugin-host` | Sandboxed Luau plugin loader &amp; `plugin_run` test harness |
 | `crates/zerorgb-runtime` | Device registry, `SensorHub` (Win32 / NVML / HWiNFO SM2), display playback, sleep/resume lifecycle |
 | `crates/zerorgb-pipe` | Named-pipe server (`\\.\pipe\zerorgb`) |
+| `crates/zerorgb-http` | Native HTTP + WebSocket API server (`zerorgb-http`) |
+| `crates/zerorgb-mqtt` | External MQTT broker device adapter (`mqtt_light`) |
+| `crates/zerorgb-openrgb` | OpenRGB-compatible SDK server |
 | `crates/zerorgb-nvapi-i2c` | NvAPI GPU I2C wrapper |
 | `apps/zerorgb` | Tauri v2 desktop app (tray, `WM_POWERBROADCAST`, React + shadcn UI with live LCD preview) |
 | `apps/zerorgb-cli` | `zerorgb` CLI client |
+| `integrations/home-assistant` | Home Assistant HACS custom integration |
 | `plugins/` | Official bundled hardware plugins |
 | `examples/plugins/` | Virtual demo plugins |
 
@@ -122,6 +126,10 @@ zerorgb display <TARGET> off
 
 - [Plugin API Reference](docs/plugin-api.md) — writing, sandboxing, and testing Luau hardware plugins
 - [System Sensors &amp; Live LCD Displays](docs/sensors-and-displays.md) — `SensorHub`, `Gauge` / `Panel` rendering, sleep/resume self-healing
+- [Native HTTP + WebSocket API](docs/api.md) — REST endpoints, WebSocket events &amp; OpenAPI
+- [MQTT Devices](docs/mqtt.md) — external MQTT broker &amp; `mqtt_light` presets
+- [OpenRGB Compatible Server](docs/openrgb.md) — OpenRGB SDK server &amp; client compatibility
+- [Home Assistant Integration](integrations/home-assistant/README.md) — HACS custom component setup
 - [PawnIO &amp; RAM RGB Privileges](docs/pawnio-and-ram.md) — when PawnIO/admin is needed, workarounds, and anti-cheat notes
 - [Internationalization (i18n)](docs/i18n.md) — UI &amp; plugin localization
 - [Hardware &amp; Protocol Notes](docs/protocols) — clean-room protocol reverse-engineering docs

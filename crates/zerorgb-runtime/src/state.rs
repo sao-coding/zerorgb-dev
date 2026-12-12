@@ -43,7 +43,10 @@ pub(crate) struct PersistedState {
 
 impl Default for PersistedState {
     fn default() -> Self {
-        Self { version: STATE_VERSION, devices: BTreeMap::new() }
+        Self {
+            version: STATE_VERSION,
+            devices: BTreeMap::new(),
+        }
     }
 }
 
@@ -78,7 +81,10 @@ pub(crate) struct Telemetry {
 
 impl Default for Telemetry {
     fn default() -> Self {
-        Self { status: DeviceStatus::Online, fans: HashMap::new() }
+        Self {
+            status: DeviceStatus::Online,
+            fans: HashMap::new(),
+        }
     }
 }
 
@@ -99,7 +105,12 @@ impl StateStore {
         if let Some(o) = self.light_overrides.get(&(dev.clone(), zone.to_owned())) {
             return (o.value.clone(), true);
         }
-        let user = self.user.devices.get(dev).and_then(|d| d.lighting.get(zone)).cloned();
+        let user = self
+            .user
+            .devices
+            .get(dev)
+            .and_then(|d| d.lighting.get(zone))
+            .cloned();
         (user.unwrap_or_default(), false)
     }
 
@@ -107,25 +118,48 @@ impl StateStore {
         if let Some(o) = self.fan_overrides.get(&(dev.clone(), channel.to_owned())) {
             return (o.value.clone(), true);
         }
-        let user = self.user.devices.get(dev).and_then(|d| d.fans.get(channel)).cloned();
+        let user = self
+            .user
+            .devices
+            .get(dev)
+            .and_then(|d| d.fans.get(channel))
+            .cloned();
         (user.unwrap_or(FanPolicy::Hardware), false)
     }
 
     /// `None` while the user never configured the screen.
     pub fn effective_display(&self, dev: &DeviceId, display: &str) -> (Option<DisplayState>, bool) {
-        if let Some(o) = self.display_overrides.get(&(dev.clone(), display.to_owned())) {
+        if let Some(o) = self
+            .display_overrides
+            .get(&(dev.clone(), display.to_owned()))
+        {
             return (Some(o.value.clone()), true);
         }
-        (self.user.devices.get(dev).and_then(|d| d.displays.get(display)).cloned(), false)
+        (
+            self.user
+                .devices
+                .get(dev)
+                .and_then(|d| d.displays.get(display))
+                .cloned(),
+            false,
+        )
     }
 
     /// Persisted setting values of a device (possibly empty).
     pub fn settings_of(&self, dev: &DeviceId) -> DeviceSettings {
-        self.user.devices.get(dev).map(|d| d.settings.clone()).unwrap_or_default()
+        self.user
+            .devices
+            .get(dev)
+            .map(|d| d.settings.clone())
+            .unwrap_or_default()
     }
 
     pub fn color_correction_of(&self, dev: &DeviceId) -> ColorCorrection {
-        self.user.devices.get(dev).map(|d| d.color_correction).unwrap_or_default()
+        self.user
+            .devices
+            .get(dev)
+            .map(|d| d.color_correction)
+            .unwrap_or_default()
     }
 
     pub fn desired(&self, info: &DeviceInfo) -> Desired {
@@ -156,7 +190,9 @@ impl StateStore {
             .map(|z| {
                 let (mode, overridden) = self.effective_zone(&info.id, &z.id);
                 let uncorrectable = match &mode {
-                    LightingMode::Effect { effect, .. } if effect.starts_with(HARDWARE_EFFECT_PREFIX) => {
+                    LightingMode::Effect { effect, .. }
+                        if effect.starts_with(HARDWARE_EFFECT_PREFIX) =>
+                    {
                         z.hardware_effects
                             .iter()
                             .find(|e| e.id == *effect)
@@ -164,7 +200,14 @@ impl StateStore {
                     }
                     _ => false,
                 };
-                (z.id.clone(), ZoneState { mode, overridden, uncorrectable })
+                (
+                    z.id.clone(),
+                    ZoneState {
+                        mode,
+                        overridden,
+                        uncorrectable,
+                    },
+                )
             })
             .collect();
         let fans = info
@@ -173,7 +216,16 @@ impl StateStore {
             .map(|c| {
                 let (policy, overridden) = self.effective_fan(&info.id, &c.id);
                 let (percent, rpm, reason) = telemetry.fans.get(&c.id).cloned().unwrap_or_default();
-                (c.id.clone(), FanState { policy, overridden, percent, rpm, reason })
+                (
+                    c.id.clone(),
+                    FanState {
+                        policy,
+                        overridden,
+                        percent,
+                        rpm,
+                        reason,
+                    },
+                )
             })
             .collect();
         let displays = info
@@ -181,7 +233,13 @@ impl StateStore {
             .iter()
             .map(|d| {
                 let (state, overridden) = self.effective_display(&info.id, &d.id);
-                (d.id.clone(), DisplayStatus { state: state.unwrap_or_default(), overridden })
+                (
+                    d.id.clone(),
+                    DisplayStatus {
+                        state: state.unwrap_or_default(),
+                        overridden,
+                    },
+                )
             })
             .collect();
         DeviceSnapshot {
@@ -195,33 +253,76 @@ impl StateStore {
         }
     }
 
-    pub fn set_zone(&mut self, dev: &DeviceId, zone: &str, mode: LightingMode, ttl: Option<u64>, now: Instant) {
+    pub fn set_zone(
+        &mut self,
+        dev: &DeviceId,
+        zone: &str,
+        mode: LightingMode,
+        ttl: Option<u64>,
+        now: Instant,
+    ) {
         let key = (dev.clone(), zone.to_owned());
         match ttl {
             None => {
-                self.user.devices.entry(dev.clone()).or_default().lighting.insert(zone.to_owned(), mode);
+                self.user
+                    .devices
+                    .entry(dev.clone())
+                    .or_default()
+                    .lighting
+                    .insert(zone.to_owned(), mode);
                 self.mark_dirty(now);
             }
             Some(secs) => {
-                self.light_overrides.insert(key, Override { value: mode, expires: expiry(secs, now) });
+                self.light_overrides.insert(
+                    key,
+                    Override {
+                        value: mode,
+                        expires: expiry(secs, now),
+                    },
+                );
             }
         }
     }
 
-    pub fn set_fan(&mut self, dev: &DeviceId, channel: &str, policy: FanPolicy, ttl: Option<u64>, now: Instant) {
+    pub fn set_fan(
+        &mut self,
+        dev: &DeviceId,
+        channel: &str,
+        policy: FanPolicy,
+        ttl: Option<u64>,
+        now: Instant,
+    ) {
         let key = (dev.clone(), channel.to_owned());
         match ttl {
             None => {
-                self.user.devices.entry(dev.clone()).or_default().fans.insert(channel.to_owned(), policy);
+                self.user
+                    .devices
+                    .entry(dev.clone())
+                    .or_default()
+                    .fans
+                    .insert(channel.to_owned(), policy);
                 self.mark_dirty(now);
             }
             Some(secs) => {
-                self.fan_overrides.insert(key, Override { value: policy, expires: expiry(secs, now) });
+                self.fan_overrides.insert(
+                    key,
+                    Override {
+                        value: policy,
+                        expires: expiry(secs, now),
+                    },
+                );
             }
         }
     }
 
-    pub fn set_display(&mut self, dev: &DeviceId, display: &str, state: DisplayState, ttl: Option<u64>, now: Instant) {
+    pub fn set_display(
+        &mut self,
+        dev: &DeviceId,
+        display: &str,
+        state: DisplayState,
+        ttl: Option<u64>,
+        now: Instant,
+    ) {
         match ttl {
             None => {
                 let displays = &mut self.user.devices.entry(dev.clone()).or_default().displays;
@@ -235,8 +336,13 @@ impl StateStore {
                 }
             }
             Some(secs) => {
-                self.display_overrides
-                    .insert((dev.clone(), display.to_owned()), Override { value: state, expires: expiry(secs, now) });
+                self.display_overrides.insert(
+                    (dev.clone(), display.to_owned()),
+                    Override {
+                        value: state,
+                        expires: expiry(secs, now),
+                    },
+                );
             }
         }
     }
@@ -248,8 +354,17 @@ impl StateStore {
     }
 
     /// Replace the persisted white balance / color correction of a device.
-    pub fn set_color_correction(&mut self, dev: &DeviceId, correction: ColorCorrection, now: Instant) {
-        self.user.devices.entry(dev.clone()).or_default().color_correction = correction;
+    pub fn set_color_correction(
+        &mut self,
+        dev: &DeviceId,
+        correction: ColorCorrection,
+        now: Instant,
+    ) {
+        self.user
+            .devices
+            .entry(dev.clone())
+            .or_default()
+            .color_correction = correction;
         self.mark_dirty(now);
     }
 
@@ -344,7 +459,11 @@ pub(crate) fn load(path: &Path) -> PersistedState {
         Ok(s) => s,
         Err(e) => {
             let bad = path.with_extension("json.bad");
-            tracing::warn!("state file {} is invalid ({e}); moving it to {}", path.display(), bad.display());
+            tracing::warn!(
+                "state file {} is invalid ({e}); moving it to {}",
+                path.display(),
+                bad.display()
+            );
             let _ = std::fs::rename(path, &bad);
             PersistedState::default()
         }

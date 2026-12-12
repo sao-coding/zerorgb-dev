@@ -43,7 +43,12 @@ pub enum Target {
 pub enum Command {
     /// `ttl_secs: None` changes the persisted user layer; `Some(n)` sets a temporary
     /// override that expires after n seconds (0 = until cleared).
-    SetLighting { target: Target, mode: LightingMode, #[serde(default)] ttl_secs: Option<u64> },
+    SetLighting {
+        target: Target,
+        mode: LightingMode,
+        #[serde(default)]
+        ttl_secs: Option<u64>,
+    },
     SetFanPolicy {
         device: DeviceId,
         channel: String,
@@ -110,12 +115,20 @@ pub enum Response {
 #[serde(tag = "event", content = "data", rename_all = "snake_case")]
 pub enum Event {
     DeviceAdded(DeviceSnapshot),
-    DeviceRemoved { id: DeviceId },
+    DeviceRemoved {
+        id: DeviceId,
+    },
     /// Effective state of a device changed (any layer).
     StateChanged(DeviceSnapshot),
     /// Periodic fan telemetry (about 1 Hz).
-    FanTelemetry { device: DeviceId, channels: HashMap<String, FanState> },
-    Alert { level: AlertLevel, message: String },
+    FanTelemetry {
+        device: DeviceId,
+        channels: HashMap<String, FanState>,
+    },
+    Alert {
+        level: AlertLevel,
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -221,7 +234,10 @@ pub enum ErrorCode {
 
 impl ApiError {
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
-        Self { code, message: message.into() }
+        Self {
+            code,
+            message: message.into(),
+        }
     }
 }
 
@@ -259,7 +275,14 @@ mod tests {
             r#"{"cmd":"set_device_settings","device":"p/x","values":{"leds":60,"on":true,"side":"left"},"reset":["old"]}"#,
         )
         .unwrap();
-        let Command::SetDeviceSettings { device, values, reset } = cmd else { panic!("variant") };
+        let Command::SetDeviceSettings {
+            device,
+            values,
+            reset,
+        } = cmd
+        else {
+            panic!("variant")
+        };
         assert_eq!(device.as_str(), "p/x");
         assert_eq!(values["leds"], SettingValue::Int(60));
         assert_eq!(values["on"], SettingValue::Bool(true));
@@ -267,25 +290,44 @@ mod tests {
         assert_eq!(reset, vec!["old".to_owned()]);
 
         // `values` and `reset` are optional.
-        let cmd: Command = serde_json::from_str(r#"{"cmd":"set_device_settings","device":"p/x"}"#).unwrap();
-        assert!(matches!(cmd, Command::SetDeviceSettings { values, reset, .. } if values.is_empty() && reset.is_empty()));
+        let cmd: Command =
+            serde_json::from_str(r#"{"cmd":"set_device_settings","device":"p/x"}"#).unwrap();
+        assert!(
+            matches!(cmd, Command::SetDeviceSettings { values, reset, .. } if values.is_empty() && reset.is_empty())
+        );
 
         let cmd: Command = serde_json::from_str(
             r#"{"cmd":"set_display","device":"p/x","display":"lcd",
                 "state":{"mode":{"mode":"media","path":"C:/a.png","fit":"contain"},"brightness":70,"rotation":90}}"#,
         )
         .unwrap();
-        let Command::SetDisplay { display, state, ttl_secs, .. } = cmd else { panic!("variant") };
+        let Command::SetDisplay {
+            display,
+            state,
+            ttl_secs,
+            ..
+        } = cmd
+        else {
+            panic!("variant")
+        };
         assert_eq!(display, "lcd");
         assert_eq!(ttl_secs, None);
-        assert_eq!(state.mode, DisplayMode::Media { path: "C:/a.png".into(), fit: FitMode::Contain });
+        assert_eq!(
+            state.mode,
+            DisplayMode::Media {
+                path: "C:/a.png".into(),
+                fit: FitMode::Contain
+            }
+        );
         assert_eq!((state.brightness, state.rotation), (70, 90));
 
         let cmd: Command = serde_json::from_str(
             r##"{"cmd":"set_display","device":"p/x","display":"lcd","state":{"mode":{"mode":"color","color":"#ff0000"}},"ttl_secs":5}"##,
         )
         .unwrap();
-        assert!(matches!(cmd, Command::SetDisplay { state, ttl_secs: Some(5), .. } if state.brightness == 80 && state.rotation == 0));
+        assert!(
+            matches!(cmd, Command::SetDisplay { state, ttl_secs: Some(5), .. } if state.brightness == 80 && state.rotation == 0)
+        );
     }
 
     #[test]

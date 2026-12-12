@@ -59,7 +59,8 @@ pub(crate) struct WorkerCtx {
 
 /// Run a driver call, turning a panic into an error so a buggy plugin cannot kill the worker.
 fn guarded<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
-    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| Err(Error::Other("driver panicked".into())))
+    catch_unwind(AssertUnwindSafe(f))
+        .unwrap_or_else(|_| Err(Error::Other("driver panicked".into())))
 }
 
 struct ZoneRender {
@@ -115,7 +116,13 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
     let engine = if ctx.info.displays.is_empty() {
         None
     } else {
-        DisplayEngine::spawn(id.clone(), &ctx.info.displays, ctx.self_tx.clone(), ctx.events.clone(), Arc::clone(&ctx.sensors))
+        DisplayEngine::spawn(
+            id.clone(),
+            &ctx.info.displays,
+            ctx.self_tx.clone(),
+            ctx.events.clone(),
+            Arc::clone(&ctx.sensors),
+        )
     };
     let mut displays: HashMap<String, DisplayRun> = HashMap::new();
     let mut lut = ctx.desired.color_correction.lut();
@@ -134,7 +141,11 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
         // Sleep until the next deadline or a command.
         let now = Instant::now();
         let render_due = zones.values().any(ZoneRender::wants_frame);
-        let deadline = if render_due { next_render.min(next_fan) } else { next_fan };
+        let deadline = if render_due {
+            next_render.min(next_fan)
+        } else {
+            next_fan
+        };
         let wait = deadline.saturating_duration_since(now);
         match ctx.rx.recv_timeout(wait) {
             Ok(WorkerCmd::Apply(d)) => {
@@ -144,7 +155,8 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
                 }
                 ctx.desired = d;
                 let mut synced = sync_zones(&mut ctx, &mut zones, &lut, corr_changed);
-                synced = synced.and_then(|()| sync_displays(&mut ctx, engine.as_ref(), &mut displays));
+                synced =
+                    synced.and_then(|()| sync_displays(&mut ctx, engine.as_ref(), &mut displays));
                 // Drain further queued commands before rendering.
                 while let Ok(cmd) = ctx.rx.try_recv() {
                     match cmd {
@@ -154,8 +166,12 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
                                 corr_changed = true;
                             }
                             ctx.desired = d;
-                            synced = synced.and_then(|()| sync_zones(&mut ctx, &mut zones, &lut, corr_changed));
-                            synced = synced.and_then(|()| sync_displays(&mut ctx, engine.as_ref(), &mut displays));
+                            synced = synced.and_then(|()| {
+                                sync_zones(&mut ctx, &mut zones, &lut, corr_changed)
+                            });
+                            synced = synced.and_then(|()| {
+                                sync_displays(&mut ctx, engine.as_ref(), &mut displays)
+                            });
                         }
                         WorkerCmd::DisplayReady => {}
                         WorkerCmd::Stop => break 'outer,
@@ -206,7 +222,10 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
                     };
                     tracing::warn!("{id}: render failed: {e}; retrying in {render_backoff:?}");
                     set_status(&ctx, DeviceStatus::Error(e.to_string()));
-                    zones.values_mut().filter(|z| !z.hardware).for_each(|z| z.sent = false);
+                    zones
+                        .values_mut()
+                        .filter(|z| !z.hardware)
+                        .for_each(|z| z.sent = false);
                     next_render = now + render_backoff;
                 }
             }
@@ -231,14 +250,21 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
         });
     }
     if gone {
-        let _ = ctx.notes.send(crate::ManagerMsg::Worker(WorkerNote::Gone(id, ctx.generation)));
+        let _ = ctx.notes.send(crate::ManagerMsg::Worker(WorkerNote::Gone(
+            id,
+            ctx.generation,
+        )));
     }
 }
 
 /// Compare the desired screen states with what was handed to the engine / driver and push the
 /// differences: new specs go to the engine (which renders off-thread), brightness goes to the driver.
 /// Only `Error::Disconnected` is returned.
-fn sync_displays(ctx: &mut WorkerCtx, engine: Option<&DisplayEngine>, runs: &mut HashMap<String, DisplayRun>) -> Result<()> {
+fn sync_displays(
+    ctx: &mut WorkerCtx,
+    engine: Option<&DisplayEngine>,
+    runs: &mut HashMap<String, DisplayRun>,
+) -> Result<()> {
     let Some(engine) = engine else { return Ok(()) };
     let infos = ctx.info.displays.clone();
     for d in infos {
@@ -250,13 +276,20 @@ fn sync_displays(ctx: &mut WorkerCtx, engine: Option<&DisplayEngine>, runs: &mut
             }
             continue;
         };
-        let spec = Spec { mode: state.mode.clone(), rotation: state.rotation };
+        let spec = Spec {
+            mode: state.mode.clone(),
+            rotation: state.rotation,
+        };
         if run.spec.as_ref() != Some(&spec) {
             engine.set(&d.id, Some(spec.clone()));
             run.spec = Some(spec);
         }
         if d.has_brightness {
-            let want = if matches!(state.mode, DisplayMode::Off) { 0 } else { state.brightness.min(100) };
+            let want = if matches!(state.mode, DisplayMode::Off) {
+                0
+            } else {
+                state.brightness.min(100)
+            };
             if run.brightness != Some(want) {
                 match guarded(|| ctx.driver.set_display_brightness(&d.id, want)) {
                     Ok(()) => {
@@ -264,10 +297,17 @@ fn sync_displays(ctx: &mut WorkerCtx, engine: Option<&DisplayEngine>, runs: &mut
                     }
                     Err(Error::Disconnected) => return Err(Error::Disconnected),
                     Err(e) => {
-                        tracing::warn!("{}: display {}: set brightness failed: {e}", ctx.info.id, d.id);
+                        tracing::warn!(
+                            "{}: display {}: set brightness failed: {e}",
+                            ctx.info.id,
+                            d.id
+                        );
                         let _ = ctx.events.send(Event::Alert {
                             level: AlertLevel::Warning,
-                            message: format!("{} display {}: brightness failed: {e}", ctx.info.id, d.id),
+                            message: format!(
+                                "{} display {}: brightness failed: {e}",
+                                ctx.info.id, d.id
+                            ),
                         });
                     }
                 }
@@ -278,7 +318,11 @@ fn sync_displays(ctx: &mut WorkerCtx, engine: Option<&DisplayEngine>, runs: &mut
 }
 
 /// Hand ready frames (at most one per display) to the driver.
-fn pump_displays(ctx: &mut WorkerCtx, engine: &DisplayEngine, runs: &mut HashMap<String, DisplayRun>) -> Result<()> {
+fn pump_displays(
+    ctx: &mut WorkerCtx,
+    engine: &DisplayEngine,
+    runs: &mut HashMap<String, DisplayRun>,
+) -> Result<()> {
     for (screen, slot) in engine.slots() {
         let Some(frame) = slot.take() else { continue };
         let run = runs.entry(screen.clone()).or_default();
@@ -302,7 +346,11 @@ fn pump_displays(ctx: &mut WorkerCtx, engine: &DisplayEngine, runs: &mut HashMap
 
 fn set_status(ctx: &WorkerCtx, status: DeviceStatus) {
     ctx.telemetry.lock().status = status;
-    let _ = ctx.notes.send(crate::ManagerMsg::Worker(WorkerNote::StatusChanged(ctx.info.id.clone())));
+    let _ = ctx
+        .notes
+        .send(crate::ManagerMsg::Worker(WorkerNote::StatusChanged(
+            ctx.info.id.clone(),
+        )));
 }
 
 fn map_mode_colors(mode: &LightingMode, lut: &ColorCorrectionLut) -> LightingMode {
@@ -311,13 +359,18 @@ fn map_mode_colors(mode: &LightingMode, lut: &ColorCorrectionLut) -> LightingMod
     }
     match mode {
         LightingMode::Off => LightingMode::Off,
-        LightingMode::Static { color } => LightingMode::Static { color: lut.apply(*color) },
+        LightingMode::Static { color } => LightingMode::Static {
+            color: lut.apply(*color),
+        },
         LightingMode::Effect { effect, params } => {
             let mut mapped = params.clone();
             for c in &mut mapped.colors {
                 *c = lut.apply(*c);
             }
-            LightingMode::Effect { effect: effect.clone(), params: mapped }
+            LightingMode::Effect {
+                effect: effect.clone(),
+                params: mapped,
+            }
         }
         LightingMode::Direct { colors } => LightingMode::Direct {
             colors: colors.iter().map(|&c| lut.apply(c)).collect(),
@@ -334,17 +387,30 @@ fn sync_zones(
     lut: &ColorCorrectionLut,
     force_reapply: bool,
 ) -> Result<()> {
-    let zone_list: Vec<(String, u32)> = ctx.info.zones.iter().map(|z| (z.id.clone(), z.led_count)).collect();
+    let zone_list: Vec<(String, u32)> = ctx
+        .info
+        .zones
+        .iter()
+        .map(|z| (z.id.clone(), z.led_count))
+        .collect();
     let mut touched = false;
     for (zone_id, led_count) in zone_list {
-        let mode = ctx.desired.lighting.get(&zone_id).cloned().unwrap_or_default();
+        let mode = ctx
+            .desired
+            .lighting
+            .get(&zone_id)
+            .cloned()
+            .unwrap_or_default();
         if !force_reapply && zones.get(&zone_id).is_some_and(|r| r.mode == mode) {
             continue;
         }
         let device = ctx.info.id.clone();
         let alert = |ctx: &WorkerCtx, message: String| {
             tracing::warn!("{device}: zone {zone_id}: {message}");
-            let _ = ctx.events.send(Event::Alert { level: AlertLevel::Warning, message: format!("{device} zone {zone_id}: {message}") });
+            let _ = ctx.events.send(Event::Alert {
+                level: AlertLevel::Warning,
+                message: format!("{device} zone {zone_id}: {message}"),
+            });
         };
         touched = true;
         let is_hw_id = matches!(&mode, LightingMode::Effect { effect, .. } if effect.starts_with(HARDWARE_EFFECT_PREFIX));
@@ -357,13 +423,27 @@ fn sync_zones(
                 Ok(true) => hardware = true,
                 Ok(false) if is_hw_id => {
                     force_off = true;
-                    alert(ctx, "device did not accept its hardware effect (invalid argument), turning off".into());
+                    alert(
+                        ctx,
+                        "device did not accept its hardware effect (invalid argument), turning off"
+                            .into(),
+                    );
                 }
                 Ok(false) => {}
                 Err(Error::Disconnected) => return Err(Error::Disconnected),
                 Err(e) => {
                     force_off = is_hw_id;
-                    alert(ctx, format!("hardware mode failed: {e}{}", if is_hw_id { ", turning off" } else { ", rendering in software" }));
+                    alert(
+                        ctx,
+                        format!(
+                            "hardware mode failed: {e}{}",
+                            if is_hw_id {
+                                ", turning off"
+                            } else {
+                                ", rendering in software"
+                            }
+                        ),
+                    );
                 }
             }
         }
@@ -373,11 +453,17 @@ fn sync_zones(
             match catch_unwind(AssertUnwindSafe(|| create_renderer(&mode))) {
                 Ok(Ok(e)) => e,
                 Ok(Err(unknown)) => {
-                    tracing::warn!("{}: zone {zone_id}: unknown effect {unknown:?}, turning off", ctx.info.id);
+                    tracing::warn!(
+                        "{}: zone {zone_id}: unknown effect {unknown:?}, turning off",
+                        ctx.info.id
+                    );
                     off_renderer()
                 }
                 Err(_) => {
-                    tracing::error!("{}: zone {zone_id}: renderer creation panicked, turning off", ctx.info.id);
+                    tracing::error!(
+                        "{}: zone {zone_id}: renderer creation panicked, turning off",
+                        ctx.info.id
+                    );
                     off_renderer()
                 }
             }
@@ -480,7 +566,14 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
                     .map(|s| s.unit)
                     .unwrap_or(SensorUnit::Celsius);
                 let key = format!("device:{}:{sid}", ctx.info.id);
-                snapshot.readings.insert(key, SensorReading { value, unit, at: now });
+                snapshot.readings.insert(
+                    key,
+                    SensorReading {
+                        value,
+                        unit,
+                        at: now,
+                    },
+                );
             }
         }
         Err(Error::Disconnected) => return Err(Error::Disconnected),
@@ -508,7 +601,9 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
             st.policy_key = Some(key);
             st.last_sent_at = None;
         }
-        let decision = match catch_unwind(AssertUnwindSafe(|| st.evaluator.evaluate(&policy, ch, &snapshot, now))) {
+        let decision = match catch_unwind(AssertUnwindSafe(|| {
+            st.evaluator.evaluate(&policy, ch, &snapshot, now)
+        })) {
             Ok(d) => d,
             Err(_) => {
                 tracing::error!("{}: fan evaluator panicked on {}", ctx.info.id, ch.id);
@@ -525,7 +620,10 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
         } else if !fallback && st.in_fallback {
             let _ = ctx.events.send(Event::Alert {
                 level: AlertLevel::Info,
-                message: format!("{} fan {}: recovered ({})", ctx.info.id, ch.id, decision.reason),
+                message: format!(
+                    "{} fan {}: recovered ({})",
+                    ctx.info.id, ch.id, decision.reason
+                ),
             });
         }
         st.in_fallback = fallback;
@@ -533,7 +631,9 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
 
         match decision.percent {
             Some(p) => {
-                let stale = st.last_sent_at.is_none_or(|t| now.saturating_duration_since(t) >= FAN_RESEND);
+                let stale = st
+                    .last_sent_at
+                    .is_none_or(|t| now.saturating_duration_since(t) >= FAN_RESEND);
                 if st.last_sent != Some(p) || stale {
                     match guarded(|| ctx.driver.set_fan_percent(&ch.id, p)) {
                         Ok(()) => {
@@ -545,7 +645,11 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
                         Err(e) => {
                             // Log only the first failure of a streak.
                             if !st.failing {
-                                tracing::warn!("{}: set_fan_percent({}, {p}) failed: {e}", ctx.info.id, ch.id);
+                                tracing::warn!(
+                                    "{}: set_fan_percent({}, {p}) failed: {e}",
+                                    ctx.info.id,
+                                    ch.id
+                                );
                                 st.failing = true;
                             }
                             st.last_sent = None;
@@ -577,7 +681,8 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
         let mut tel = ctx.telemetry.lock();
         for (cid, (policy, overridden)) in report {
             let st = &fans[&cid];
-            tel.fans.insert(cid.clone(), (st.last_sent, st.rpm, st.reason.clone()));
+            tel.fans
+                .insert(cid.clone(), (st.last_sent, st.rpm, st.reason.clone()));
             channels_out.insert(
                 cid,
                 FanState {
@@ -590,6 +695,9 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
             );
         }
     }
-    let _ = ctx.events.send(Event::FanTelemetry { device: ctx.info.id.clone(), channels: channels_out });
+    let _ = ctx.events.send(Event::FanTelemetry {
+        device: ctx.info.id.clone(),
+        channels: channels_out,
+    });
     Ok(())
 }

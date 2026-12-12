@@ -10,14 +10,15 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use zerorgb_core::lighting::{EffectDescriptor, LightingMode};
-use zerorgb_core::{DeviceDriver, DeviceId, DeviceInfo, Error, LightingFrame, Result, Rgb, ZoneInfo, ZoneKind};
+use zerorgb_core::{
+    DeviceDriver, DeviceId, DeviceInfo, Error, LightingFrame, Result, Rgb, ZoneInfo, ZoneKind,
+};
 use zerorgb_transport::SmbusBus;
 
 pub const ENE_PLUGIN_ID: &str = "ram.ene";
 
 const ENE_RAM_ADDRESSES: &[u8] = &[
-    0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x4F, 0x66, 0x67, 0x39, 0x3A, 0x3B, 0x3C,
-    0x3D,
+    0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x4F, 0x66, 0x67, 0x39, 0x3A, 0x3B, 0x3C, 0x3D,
 ];
 
 const CMD_SELECT: u8 = 0x00;
@@ -98,16 +99,86 @@ struct HwEffectDef {
 }
 
 const HW_EFFECTS: &[HwEffectDef] = &[
-    HwEffectDef { id: "hw:breathing", name: "Breathing", mode: 2, colors: 1, speed: true, dir: false },
-    HwEffectDef { id: "hw:breathing_random", name: "Breathing (random)", mode: 6, colors: 0, speed: true, dir: false },
-    HwEffectDef { id: "hw:flashing", name: "Flashing", mode: 3, colors: 1, speed: true, dir: false },
-    HwEffectDef { id: "hw:spectrum", name: "Spectrum Cycle", mode: 4, colors: 0, speed: true, dir: false },
-    HwEffectDef { id: "hw:rainbow", name: "Rainbow", mode: 5, colors: 0, speed: true, dir: true },
-    HwEffectDef { id: "hw:chase_fade", name: "Chase Fade", mode: 7, colors: 1, speed: true, dir: true },
-    HwEffectDef { id: "hw:chase_fade_random", name: "Chase Fade (random)", mode: 8, colors: 0, speed: true, dir: true },
-    HwEffectDef { id: "hw:chase", name: "Chase", mode: 9, colors: 1, speed: true, dir: true },
-    HwEffectDef { id: "hw:chase_random", name: "Chase (random)", mode: 10, colors: 0, speed: true, dir: true },
-    HwEffectDef { id: "hw:random_flicker", name: "Random Flicker", mode: 13, colors: 0, speed: true, dir: false },
+    HwEffectDef {
+        id: "hw:breathing",
+        name: "Breathing",
+        mode: 2,
+        colors: 1,
+        speed: true,
+        dir: false,
+    },
+    HwEffectDef {
+        id: "hw:breathing_random",
+        name: "Breathing (random)",
+        mode: 6,
+        colors: 0,
+        speed: true,
+        dir: false,
+    },
+    HwEffectDef {
+        id: "hw:flashing",
+        name: "Flashing",
+        mode: 3,
+        colors: 1,
+        speed: true,
+        dir: false,
+    },
+    HwEffectDef {
+        id: "hw:spectrum",
+        name: "Spectrum Cycle",
+        mode: 4,
+        colors: 0,
+        speed: true,
+        dir: false,
+    },
+    HwEffectDef {
+        id: "hw:rainbow",
+        name: "Rainbow",
+        mode: 5,
+        colors: 0,
+        speed: true,
+        dir: true,
+    },
+    HwEffectDef {
+        id: "hw:chase_fade",
+        name: "Chase Fade",
+        mode: 7,
+        colors: 1,
+        speed: true,
+        dir: true,
+    },
+    HwEffectDef {
+        id: "hw:chase_fade_random",
+        name: "Chase Fade (random)",
+        mode: 8,
+        colors: 0,
+        speed: true,
+        dir: true,
+    },
+    HwEffectDef {
+        id: "hw:chase",
+        name: "Chase",
+        mode: 9,
+        colors: 1,
+        speed: true,
+        dir: true,
+    },
+    HwEffectDef {
+        id: "hw:chase_random",
+        name: "Chase (random)",
+        mode: 10,
+        colors: 0,
+        speed: true,
+        dir: true,
+    },
+    HwEffectDef {
+        id: "hw:random_flicker",
+        name: "Random Flicker",
+        mode: 13,
+        colors: 0,
+        speed: true,
+        dir: false,
+    },
 ];
 
 const DOUBLE_FADE_EFFECT: HwEffectDef = HwEffectDef {
@@ -272,7 +343,10 @@ pub fn detect_streaming(
             }
             Ok(None) => {}
             Err(e) => {
-                tracing::warn!("ENE DRAM init at {}@0x{addr:02X} failed: {e}", bus.info().path);
+                tracing::warn!(
+                    "ENE DRAM init at {}@0x{addr:02X} failed: {e}",
+                    bus.info().path
+                );
             }
         }
         std::thread::sleep(Duration::from_millis(1));
@@ -300,7 +374,9 @@ fn init_controller(
     ver_raw[15] = 0;
     let version = cstr_trim(&ver_raw);
     let Some(spec) = KNOWN_DRAM_VERSIONS.iter().find(|v| v.version == version) else {
-        tracing::debug!("ENE controller at 0x{addr:02X} has non-DRAM/unknown version {version:?}, skipping");
+        tracing::debug!(
+            "ENE controller at 0x{addr:02X} has non-DRAM/unknown version {version:?}, skipping"
+        );
         return Ok(None);
     };
 
@@ -425,7 +501,13 @@ impl EneDramDriver {
         Ok(())
     }
 
-    fn apply_hw(&mut self, mode: u8, speed: u8, direction: u8, colors: Option<Vec<Rgb>>) -> Result<()> {
+    fn apply_hw(
+        &mut self,
+        mode: u8,
+        speed: u8,
+        direction: u8,
+        colors: Option<Vec<Rgb>>,
+    ) -> Result<()> {
         let next = HwApplyCache {
             mode,
             speed,
@@ -496,13 +578,10 @@ impl DeviceDriver for EneDramDriver {
                 Ok(true)
             }
             LightingMode::Effect { effect, params } => {
-                let def = HW_EFFECTS
-                    .iter()
-                    .find(|e| e.id == effect)
-                    .or_else(|| {
-                        (self.supports_mode_14 && effect == DOUBLE_FADE_EFFECT.id)
-                            .then_some(&DOUBLE_FADE_EFFECT)
-                    });
+                let def = HW_EFFECTS.iter().find(|e| e.id == effect).or_else(|| {
+                    (self.supports_mode_14 && effect == DOUBLE_FADE_EFFECT.id)
+                        .then_some(&DOUBLE_FADE_EFFECT)
+                });
                 let Some(def) = def else {
                     return Ok(false);
                 };
@@ -516,7 +595,11 @@ impl DeviceDriver for EneDramDriver {
                         .map(|i| scale_rgb(palette[i % palette.len()], params.brightness))
                         .collect::<Vec<_>>()
                 });
-                let speed = if def.speed { ene_speed(params.speed) } else { 0 };
+                let speed = if def.speed {
+                    ene_speed(params.speed)
+                } else {
+                    0
+                };
                 let dir = if def.dir && params.reverse { 1 } else { 0 };
                 self.apply_hw(def.mode, speed, dir, cols)?;
                 Ok(true)
@@ -597,13 +680,21 @@ mod tests {
             regs.insert(REG_DEVICE_NAME + version.len() as u16, 0);
             regs.insert(REG_CONFIG_TABLE + 0x02, leds);
             regs.insert(REG_CONFIG_TABLE + 0x13, CHANNEL_DRAM);
-            Self { addr, cur_reg: 0, regs }
+            Self {
+                addr,
+                cur_reg: 0,
+                regs,
+            }
         }
     }
 
     impl SmbusSlave for FakeEneDram {
         fn read_byte(&mut self, addr: u8) -> Result<u8> {
-            if addr == self.addr { Ok(0) } else { Err(Error::Transport("nak".into())) }
+            if addr == self.addr {
+                Ok(0)
+            } else {
+                Err(Error::Transport("nak".into()))
+            }
         }
         fn read_byte_data(&mut self, addr: u8, cmd: u8) -> Result<u8> {
             if addr != self.addr {
@@ -661,8 +752,10 @@ mod tests {
 
     #[test]
     fn detects_auda0_and_sets_static_and_direct_rbg_order() {
-        let bus: Arc<dyn SmbusBus> =
-            VirtualSmbusBus::new(amd_bus_info(), Box::new(FakeEneDram::new(0x71, "AUDA0-E6K5-0101", 8)));
+        let bus: Arc<dyn SmbusBus> = VirtualSmbusBus::new(
+            amd_bus_info(),
+            Box::new(FakeEneDram::new(0x71, "AUDA0-E6K5-0101", 8)),
+        );
         let mut claimed = Vec::new();
         let mut drivers = detect(&bus, &mut claimed);
         assert_eq!(drivers.len(), 1);
@@ -670,22 +763,47 @@ mod tests {
         assert_eq!(drivers[0].info().zones[0].led_count, 8);
 
         assert!(drivers[0]
-            .apply_hardware_mode("dram", &LightingMode::Static { color: Rgb::new(10, 20, 30) })
+            .apply_hardware_mode(
+                "dram",
+                &LightingMode::Static {
+                    color: Rgb::new(10, 20, 30)
+                }
+            )
             .unwrap());
         // Verify R, B, G wire order in v2 effect register 0x8160.
-        assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_EFFECT_V2).unwrap(), 10);
-        assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_EFFECT_V2 + 1).unwrap(), 30);
-        assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_EFFECT_V2 + 2).unwrap(), 20);
+        assert_eq!(
+            ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_EFFECT_V2).unwrap(),
+            10
+        );
+        assert_eq!(
+            ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_EFFECT_V2 + 1).unwrap(),
+            30
+        );
+        assert_eq!(
+            ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_EFFECT_V2 + 2).unwrap(),
+            20
+        );
         assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_MODE).unwrap(), 1);
         assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_DIRECT).unwrap(), 0);
 
         let mut frame = LightingFrame::default();
-        frame.zones.insert("dram".into(), vec![Rgb::new(1, 2, 3); 8]);
+        frame
+            .zones
+            .insert("dram".into(), vec![Rgb::new(1, 2, 3); 8]);
         drivers[0].render(&frame).unwrap();
         assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_DIRECT).unwrap(), 1);
-        assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_DIRECT_V2).unwrap(), 1);
-        assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_DIRECT_V2 + 1).unwrap(), 3);
-        assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_DIRECT_V2 + 2).unwrap(), 2);
+        assert_eq!(
+            ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_DIRECT_V2).unwrap(),
+            1
+        );
+        assert_eq!(
+            ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_DIRECT_V2 + 1).unwrap(),
+            3
+        );
+        assert_eq!(
+            ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_DIRECT_V2 + 2).unwrap(),
+            2
+        );
 
         drivers[0].shutdown();
         assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_DIRECT).unwrap(), 0);
@@ -729,49 +847,90 @@ mod tests {
 
         // First apply: LED 0 tries block write once, fails, and switches bus to byte fallback.
         drivers[0]
-            .apply_hardware_mode("dram", &LightingMode::Static { color: Rgb::new(10, 20, 30) })
+            .apply_hardware_mode(
+                "dram",
+                &LightingMode::Static {
+                    color: Rgb::new(10, 20, 30),
+                },
+            )
             .unwrap();
         assert_eq!(block_attempts.load(Ordering::Relaxed), 1);
-        assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_EFFECT_V2).unwrap(), 10);
-        assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_EFFECT_V2 + 1).unwrap(), 30);
-        assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_EFFECT_V2 + 2).unwrap(), 20);
+        assert_eq!(
+            ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_EFFECT_V2).unwrap(),
+            10
+        );
+        assert_eq!(
+            ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_EFFECT_V2 + 1).unwrap(),
+            30
+        );
+        assert_eq!(
+            ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_EFFECT_V2 + 2).unwrap(),
+            20
+        );
 
         // Second apply with a different color must NOT retry block_write_data.
         drivers[0]
-            .apply_hardware_mode("dram", &LightingMode::Static { color: Rgb::new(40, 50, 60) })
+            .apply_hardware_mode(
+                "dram",
+                &LightingMode::Static {
+                    color: Rgb::new(40, 50, 60),
+                },
+            )
             .unwrap();
         assert_eq!(block_attempts.load(Ordering::Relaxed), 1);
-        assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_EFFECT_V2 + 21).unwrap(), 40);
+        assert_eq!(
+            ene_read_u8(bus.as_ref(), 0x71, REG_COLORS_EFFECT_V2 + 21).unwrap(),
+            40
+        );
     }
 
     #[test]
     fn redundant_static_and_mode_writes_are_skipped() {
-        let bus: Arc<dyn SmbusBus> =
-            VirtualSmbusBus::new(amd_bus_info(), Box::new(FakeEneDram::new(0x71, "AUDA0-E6K5-0101", 8)));
+        let bus: Arc<dyn SmbusBus> = VirtualSmbusBus::new(
+            amd_bus_info(),
+            Box::new(FakeEneDram::new(0x71, "AUDA0-E6K5-0101", 8)),
+        );
         let mut claimed = Vec::new();
         let mut drivers = detect(&bus, &mut claimed);
         assert_eq!(drivers.len(), 1);
 
         let before_first = bus.tx_count();
         drivers[0]
-            .apply_hardware_mode("dram", &LightingMode::Static { color: Rgb::new(255, 0, 0) })
+            .apply_hardware_mode(
+                "dram",
+                &LightingMode::Static {
+                    color: Rgb::new(255, 0, 0),
+                },
+            )
             .unwrap();
         assert!(bus.tx_count() > before_first);
 
         // Identical static apply must emit zero SMBus operations.
         let before_repeat = bus.tx_count();
         drivers[0]
-            .apply_hardware_mode("dram", &LightingMode::Static { color: Rgb::new(255, 0, 0) })
+            .apply_hardware_mode(
+                "dram",
+                &LightingMode::Static {
+                    color: Rgb::new(255, 0, 0),
+                },
+            )
             .unwrap();
         assert_eq!(bus.tx_count(), before_repeat);
 
         // Switching to Direct clears the hw cache, so returning to the same static color re-applies.
         let mut frame = LightingFrame::default();
-        frame.zones.insert("dram".into(), vec![Rgb::new(1, 2, 3); 8]);
+        frame
+            .zones
+            .insert("dram".into(), vec![Rgb::new(1, 2, 3); 8]);
         drivers[0].render(&frame).unwrap();
         let before_reapply = bus.tx_count();
         drivers[0]
-            .apply_hardware_mode("dram", &LightingMode::Static { color: Rgb::new(255, 0, 0) })
+            .apply_hardware_mode(
+                "dram",
+                &LightingMode::Static {
+                    color: Rgb::new(255, 0, 0),
+                },
+            )
             .unwrap();
         assert!(bus.tx_count() > before_reapply);
         assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_DIRECT).unwrap(), 0);

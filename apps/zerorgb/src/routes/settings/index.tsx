@@ -5,6 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTranslation } from "react-i18next";
+import { HttpApiSection } from "@/components/settings/http-api-section";
+import { MqttDevicesSection } from "@/components/settings/mqtt-devices-section";
+import { OpenRgbServerSection } from "@/components/settings/openrgb-server-section";
 import { setLanguage } from "@/lib/i18n";
 import { profileActions } from "@/lib/profile-actions";
 import { useAppStore } from "@/store/app-store";
@@ -76,6 +79,9 @@ function GeneralSettings() {
           </Button>
         </CardContent>
       </Card>
+      <HttpApiSection />
+      <OpenRgbServerSection />
+      <MqttDevicesSection />
     </div>
   );
 }

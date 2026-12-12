@@ -134,7 +134,12 @@ pub fn draw_text(pm: &mut Pixmap, text: &str, x: f32, y: f32, s: f32, color: Col
     let mut paint = Paint::default();
     paint.set_color(color);
     paint.anti_alias = true;
-    let stroke = Stroke { width: STROKE * s, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() };
+    let stroke = Stroke {
+        width: STROKE * s,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+        ..Stroke::default()
+    };
     let mut cx = x;
     for ch in text.chars() {
         if let Some((_, w, path)) = glyph(ch) {
@@ -148,4 +153,3 @@ pub fn draw_text(pm: &mut Pixmap, text: &str, x: f32, y: f32, s: f32, color: Col
         cx += GAP * s;
     }
 }
-

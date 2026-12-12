@@ -31,7 +31,12 @@ impl Ene {
             mem.insert(0x1000 + i as u16, b);
         }
         mem.insert(0x1C03, leds);
-        Self { mem, ptr: 0, signature_ok: true, writes: Vec::new() }
+        Self {
+            mem,
+            ptr: 0,
+            signature_ok: true,
+            writes: Vec::new(),
+        }
     }
     fn store(&mut self, v: u8) {
         self.writes.push((self.ptr, v));
@@ -102,15 +107,26 @@ fn rig(ene: Ene) -> Rig {
 
 fn create(rig: &Rig) -> zerorgb_core::Result<Box<dyn DeviceDriver>> {
     let factory = PluginFactory::from_dir(&plugin_dir()).expect("plugin loads");
-    let all: Vec<TransportInfo> = rig.backend.enumerate().unwrap().into_iter().map(TransportInfo::I2c).collect();
-    let primary = all.iter().find(|i| factory.matches(i)).expect("bus matches");
+    let all: Vec<TransportInfo> = rig
+        .backend
+        .enumerate()
+        .unwrap()
+        .into_iter()
+        .map(TransportInfo::I2c)
+        .collect();
+    let primary = all
+        .iter()
+        .find(|i| factory.matches(i))
+        .expect("bus matches");
     let plan = factory.plan(primary, &all).expect("plan");
     assert_eq!(plan.endpoints[0].i2c_address, 0x67);
     let opened = plan
         .endpoints
         .iter()
         .map(|p| {
-            let TransportInfo::I2c(info) = &p.info else { panic!("i2c only") };
+            let TransportInfo::I2c(info) = &p.info else {
+                panic!("i2c only")
+            };
             OpenedEndpoint {
                 role: p.role.clone(),
                 info: p.info.clone(),
@@ -132,8 +148,14 @@ fn data_writes(log: &VirtualI2cHandle) -> usize {
 fn assert_safe(ene: &Ene) {
     for &(a, v) in &ene.writes {
         assert!(a != 0x80F8 && a != 0x80F9, "re-address register written");
-        assert!(!(a == 0x80A0 && v != 0x01), "commit 0x{v:02X} (save to flash?)");
-        let ok = (0x8020..=0x8023).contains(&a) || a == 0x80A0 || (0x8100..0x811E).contains(&a) || (0x8160..0x817E).contains(&a);
+        assert!(
+            !(a == 0x80A0 && v != 0x01),
+            "commit 0x{v:02X} (save to flash?)"
+        );
+        let ok = (0x8020..=0x8023).contains(&a)
+            || a == 0x80A0
+            || (0x8100..0x811E).contains(&a)
+            || (0x8160..0x817E).contains(&a);
         assert!(ok, "write outside the safe set: 0x{a:04X}");
     }
 }
@@ -168,7 +190,13 @@ fn unknown_version_or_bad_signature_declines_without_writes() {
     ene.signature_ok = false;
     let r = rig(ene);
     assert!(matches!(create(&r), Err(Error::Unsupported(_))));
-    assert!(r.log.transfers().iter().all(|t| matches!(t, I2cTransfer::Read { .. })), "no select before the signature passes");
+    assert!(
+        r.log
+            .transfers()
+            .iter()
+            .all(|t| matches!(t, I2cTransfer::Read { .. })),
+        "no select before the signature passes"
+    );
 
     let r = rig(Ene::new("AUMA0-E6K5-1107", 11));
     assert!(create(&r).is_err(), "more LEDs than the v2 colour area");
@@ -178,7 +206,14 @@ fn unknown_version_or_bad_signature_declines_without_writes() {
 fn static_mode_writes_effect_colours_and_commits() {
     let r = rig(Ene::new("AUMA0-E6K5-1107", 2));
     let mut drv = create(&r).unwrap();
-    let handled = drv.apply_hardware_mode("gpu", &LightingMode::Static { color: Rgb::new(0x11, 0x22, 0x33) }).unwrap();
+    let handled = drv
+        .apply_hardware_mode(
+            "gpu",
+            &LightingMode::Static {
+                color: Rgb::new(0x11, 0x22, 0x33),
+            },
+        )
+        .unwrap();
     assert!(handled);
     let ene = r.ene.lock();
     assert_safe(&ene);
@@ -197,35 +232,55 @@ fn hardware_effect_maps_speed_and_direction() {
     let mut drv = create(&r).unwrap();
     let mode = LightingMode::Effect {
         effect: "hw:rainbow".into(),
-        params: EffectParams { speed: 100, reverse: true, ..Default::default() },
+        params: EffectParams {
+            speed: 100,
+            reverse: true,
+            ..Default::default()
+        },
     };
     assert!(drv.apply_hardware_mode("gpu", &mode).unwrap());
     let ene = r.ene.lock();
     assert_safe(&ene);
-    assert_eq!((ene.mem[&0x8021], ene.mem[&0x8022], ene.mem[&0x8023]), (5, 0, 1));
+    assert_eq!(
+        (ene.mem[&0x8021], ene.mem[&0x8022], ene.mem[&0x8023]),
+        (5, 0, 1)
+    );
 }
 
 #[test]
 fn software_effect_streams_direct_colours_and_shutdown_leaves_direct() {
     let r = rig(Ene::new("AUMA0-E6K5-1107", 2));
     let mut drv = create(&r).unwrap();
-    let sw = LightingMode::Effect { effect: "rainbow_wave".into(), params: Default::default() };
+    let sw = LightingMode::Effect {
+        effect: "rainbow_wave".into(),
+        params: Default::default(),
+    };
     assert!(!drv.apply_hardware_mode("gpu", &sw).unwrap());
 
     let mut frame = LightingFrame::default();
-    frame.zones.insert("gpu".into(), vec![Rgb::new(1, 2, 3), Rgb::new(4, 5, 6)]);
+    frame
+        .zones
+        .insert("gpu".into(), vec![Rgb::new(1, 2, 3), Rgb::new(4, 5, 6)]);
     drv.render(&frame).unwrap();
     {
         let ene = r.ene.lock();
         assert_eq!(ene.mem[&0x8020], 1, "direct mode on");
-        assert_eq!([ene.mem[&0x8100], ene.mem[&0x8101], ene.mem[&0x8102]], [1, 3, 2]);
-        assert_eq!([ene.mem[&0x8103], ene.mem[&0x8104], ene.mem[&0x8105]], [4, 6, 5]);
+        assert_eq!(
+            [ene.mem[&0x8100], ene.mem[&0x8101], ene.mem[&0x8102]],
+            [1, 3, 2]
+        );
+        assert_eq!(
+            [ene.mem[&0x8103], ene.mem[&0x8104], ene.mem[&0x8105]],
+            [4, 6, 5]
+        );
     }
     // An unchanged frame costs no bus traffic; one changed LED costs one block.
     r.log.clear();
     drv.render(&frame).unwrap();
     assert!(r.log.transfers().is_empty());
-    frame.zones.insert("gpu".into(), vec![Rgb::new(1, 2, 3), Rgb::new(9, 9, 9)]);
+    frame
+        .zones
+        .insert("gpu".into(), vec![Rgb::new(1, 2, 3), Rgb::new(9, 9, 9)]);
     drv.render(&frame).unwrap();
     assert_eq!(data_writes(&r.log), 1);
 
@@ -241,10 +296,22 @@ fn manifest_rejects_i2c_rules_without_board_or_address() {
     let base = "id = \"t\"\nname = \"t\"\nversion = \"0\"\napi = \"1\"\npermissions = [\"i2c\"]\n[[match]]\ntransport = \"i2c\"\nvid = 0x10DE\npid = 1\n";
     let parse = |extra: &str| Manifest::parse(&format!("{base}{extra}")).and_then(|m| m.validate());
     assert!(parse("subsys_vid = 1\nsubsys_pid = 2\naddress = 0x67\n").is_ok());
-    assert!(parse("subsys_vid = 1\naddress = 0x67\n").is_err(), "subsystem pid required");
-    assert!(parse("subsys_vid = 1\nsubsys_pid = 2\n").is_err(), "address required");
+    assert!(
+        parse("subsys_vid = 1\naddress = 0x67\n").is_err(),
+        "subsystem pid required"
+    );
+    assert!(
+        parse("subsys_vid = 1\nsubsys_pid = 2\n").is_err(),
+        "address required"
+    );
     assert!(parse("subsys_vid = 1\nsubsys_pid = 2\naddress = 0x50\nusage_page = 1\n").is_err());
-    assert!(parse("subsys_vid = 1\nsubsys_pid = 2\naddress = 0x7F\n").is_err(), "reserved address");
+    assert!(
+        parse("subsys_vid = 1\nsubsys_pid = 2\naddress = 0x7F\n").is_err(),
+        "reserved address"
+    );
     let hid = "id = \"t\"\nname = \"t\"\nversion = \"0\"\napi = \"1\"\npermissions = [\"hid\"]\n[[match]]\nvid = 1\npid = 2\naddress = 0x67\n";
-    assert!(Manifest::parse(hid).and_then(|m| m.validate()).is_err(), "i2c keys on a hid rule");
+    assert!(
+        Manifest::parse(hid).and_then(|m| m.validate()).is_err(),
+        "i2c keys on a hid rule"
+    );
 }

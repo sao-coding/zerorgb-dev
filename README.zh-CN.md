@@ -48,7 +48,7 @@
 
 - **平台与驱动分离。** 核心 Rust crate 不包含任何厂商特定代码，所有设备均由 `plugin.toml` 与沙盒化的 Luau 脚本驱动。官方插件位于主程序旁的 [`plugins/`](plugins) 目录；用户可将第三方插件放入 `%APPDATA%\zerorgb\plugins`（相同 ID 将覆盖内置版本）。详见 [`docs/plugin-api.md`](docs/plugin-api.md)。
 - **后台极致轻量。** 关闭主窗口即销毁 WebView，托盘常驻进程内存占用仅约 **5 MB**。
-- **统一控制平面。** 桌面 UI、`zerorgb` CLI（`\\.\pipe\zerorgb` 命名管道）以及未来的 REST / MQTT / OpenRGB SDK 适配器均共享同一套命令与事件模型。
+- **统一控制平面。** 桌面 UI、`zerorgb` CLI（`\\.\pipe\zerorgb` 命名管道）、[HTTP + WebSocket API](docs/api.md)、[MQTT 设备适配器](docs/mqtt.md)、[OpenRGB SDK 服务端](docs/openrgb.md) 以及 [Home Assistant 集成](integrations/home-assistant/README.md) 均共享同一套命令与事件模型。
 - **主机端安全保护。** 风扇曲线、最低转速下限及传感器失效回退均由 `zerorgb-engine` 统一强制执行。
 - **默认无需内核驱动。** USB HID、WinUSB Bulk、NVIDIA GPU I2C（`NvAPI`）以及系统传感器（Win32 CPU/RAM、NVML GPU、HWiNFO 共享内存）全部在用户态运行，无需管理员权限。
 - **睡眠 / 唤醒自愈。** 监听 Windows `WM_POWERBROADCAST`，在 S3/S4 睡眠前优雅释放 USB/HID 句柄，唤醒后自动重新枚举设备并恢复灯光、风扇策略与 LCD 画面。
@@ -110,9 +110,13 @@ zerorgb display <TARGET> off
 | `crates/zerorgb-plugin-host` | 沙盒化 Luau 插件加载器与 `plugin_run` 测试工具 |
 | `crates/zerorgb-runtime` | 设备注册表、`SensorHub`（Win32 / NVML / HWiNFO SM2）、屏幕播放引擎、睡眠/唤醒生命周期 |
 | `crates/zerorgb-pipe` | 命名管道服务端（`\\.\pipe\zerorgb`） |
+| `crates/zerorgb-http` | 原生 HTTP + WebSocket API 服务端（`zerorgb-http`） |
+| `crates/zerorgb-mqtt` | 外部 MQTT Broker 设备适配器（`mqtt_light`） |
+| `crates/zerorgb-openrgb` | OpenRGB 兼容 SDK 服务端 |
 | `crates/zerorgb-nvapi-i2c` | NvAPI GPU I2C 封装 |
 | `apps/zerorgb` | Tauri v2 桌面应用（托盘、`WM_POWERBROADCAST`、React + shadcn UI 及实时 LCD 预览） |
 | `apps/zerorgb-cli` | `zerorgb` 命令行客户端 |
+| `integrations/home-assistant` | Home Assistant HACS 自定义集成 |
 | `plugins/` | 官方内置硬件插件 |
 | `examples/plugins/` | 虚拟演示插件 |
 
@@ -122,6 +126,10 @@ zerorgb display <TARGET> off
 
 - [插件 API 参考](docs/plugin-api.md) — 编写、沙盒限制与测试 Luau 硬件插件
 - [系统传感器与实时 LCD 屏幕](docs/sensors-and-displays.md) — `SensorHub`、`Gauge` / `Panel` 渲染与睡眠唤醒自愈
+- [原生 HTTP + WebSocket API](docs/api.md) — REST 接口、WebSocket 事件与 OpenAPI
+- [MQTT 设备](docs/mqtt.md) — 外部 MQTT Broker 与 `mqtt_light` 协议预设
+- [OpenRGB 兼容服务端](docs/openrgb.md) — OpenRGB SDK 服务端与客户端兼容性
+- [Home Assistant 集成](integrations/home-assistant/README.md) — HACS 自定义组件安装说明
 - [PawnIO 与内存 RGB 权限说明](docs/pawnio-and-ram.md) — 何时需要 PawnIO/管理员权限、自启方案与反作弊说明
 - [国际化 (i18n)](docs/i18n.md) — 界面与插件多语言支持
 - [硬件与协议逆向文档](docs/protocols) — 净室协议分析与说明

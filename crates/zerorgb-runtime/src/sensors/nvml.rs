@@ -48,24 +48,45 @@ impl Drop for Api {
 }
 
 fn load() -> Option<Api> {
-    let lib = ["nvml.dll", r"C:\Program Files\NVIDIA Corporation\NVSMI\nvml.dll", "libnvidia-ml.so.1"]
-        .iter()
-        // SAFETY: loading NVIDIA's own library; its initializers are benign.
-        .find_map(|n| unsafe { Library::new(*n) }.ok())?;
+    let lib = [
+        "nvml.dll",
+        r"C:\Program Files\NVIDIA Corporation\NVSMI\nvml.dll",
+        "libnvidia-ml.so.1",
+    ]
+    .iter()
+    // SAFETY: loading NVIDIA's own library; its initializers are benign.
+    .find_map(|n| unsafe { Library::new(*n) }.ok())?;
     // SAFETY: symbol signatures match NVML's C API.
     unsafe {
         let init: FnInit = *lib.get(b"nvmlInit_v2\0").ok()?;
         let count: FnCount = *lib.get(b"nvmlDeviceGetCount_v2\0").ok()?;
         let handle: FnHandle = *lib.get(b"nvmlDeviceGetHandleByIndex_v2\0").ok()?;
         let temp: FnTemp = *lib.get(b"nvmlDeviceGetTemperature\0").ok()?;
-        let util = lib.get::<FnUtil>(b"nvmlDeviceGetUtilizationRates\0").ok().map(|s| *s);
-        let fan = lib.get::<FnU32>(b"nvmlDeviceGetFanSpeed\0").ok().map(|s| *s);
-        let power = lib.get::<FnU32>(b"nvmlDeviceGetPowerUsage\0").ok().map(|s| *s);
+        let util = lib
+            .get::<FnUtil>(b"nvmlDeviceGetUtilizationRates\0")
+            .ok()
+            .map(|s| *s);
+        let fan = lib
+            .get::<FnU32>(b"nvmlDeviceGetFanSpeed\0")
+            .ok()
+            .map(|s| *s);
+        let power = lib
+            .get::<FnU32>(b"nvmlDeviceGetPowerUsage\0")
+            .ok()
+            .map(|s| *s);
         let shutdown = lib.get::<FnShutdown>(b"nvmlShutdown\0").ok().map(|s| *s);
         if init() != 0 {
             return None;
         }
-        let mut api = Api { _lib: lib, temp, util, fan, power, shutdown, devices: vec![] };
+        let mut api = Api {
+            _lib: lib,
+            temp,
+            util,
+            fan,
+            power,
+            shutdown,
+            devices: vec![],
+        };
         let mut n = 0u32;
         if count(&mut n) == 0 {
             for i in 0..n.min(16) {
@@ -87,7 +108,10 @@ pub struct NvmlSource {
 
 impl NvmlSource {
     pub fn new() -> Self {
-        Self { api: None, tried: false }
+        Self {
+            api: None,
+            tried: false,
+        }
     }
 }
 
@@ -103,7 +127,9 @@ impl SensorSource for NvmlSource {
     }
 
     fn label(&self, key: &str) -> String {
-        let Some((gpu, what)) = key.split_once(':') else { return key.to_owned() };
+        let Some((gpu, what)) = key.split_once(':') else {
+            return key.to_owned();
+        };
         let n = gpu.trim_start_matches("gpu");
         let what = match what {
             "temp" => "temperature",
@@ -126,7 +152,8 @@ impl SensorSource for NvmlSource {
         let Some(api) = &self.api else { return };
         let at = Instant::now();
         let mut put = |i: usize, what: &str, value: f32, unit| {
-            out.readings.insert(format!("gpu{i}:{what}"), SensorReading { value, unit, at });
+            out.readings
+                .insert(format!("gpu{i}:{what}"), SensorReading { value, unit, at });
         };
         for (i, &d) in api.devices.iter().enumerate() {
             let mut v = 0u32;

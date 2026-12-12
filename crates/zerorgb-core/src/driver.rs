@@ -74,7 +74,11 @@ pub trait DeviceDriver: Send {
 
     /// Show one encoded frame on a screen. `image` already matches the display's size and
     /// format (the runtime resizes, rotates and encodes). Called at most `max_fps` per second.
-    fn display_frame(&mut self, _display: &str, _image: &crate::display::EncodedImage) -> Result<()> {
+    fn display_frame(
+        &mut self,
+        _display: &str,
+        _image: &crate::display::EncodedImage,
+    ) -> Result<()> {
         Err(crate::Error::Unsupported("displays".into()))
     }
 

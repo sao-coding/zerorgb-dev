@@ -28,16 +28,21 @@ use zerorgb_core::display::{FitMode, ImageFormat};
 use zerorgb_core::lighting::{EffectParams, LightingMode};
 use zerorgb_core::settings::{DeviceSettings, SettingKind, SettingValue};
 use zerorgb_core::transport::{
-    HidBackend, HidDevice, HidDeviceInfo, I2cBackend, I2cBusInfo, I2cDevice, TransportHandle, TransportInfo,
-    UsbBackend, UsbDevice, UsbDeviceInfo,
-    UsbEndpointInfo, UsbInterfaceInfo, UsbTransferKind,
+    HidBackend, HidDevice, HidDeviceInfo, I2cBackend, I2cBusInfo, I2cDevice, TransportHandle,
+    TransportInfo, UsbBackend, UsbDevice, UsbDeviceInfo, UsbEndpointInfo, UsbInterfaceInfo,
+    UsbTransferKind,
 };
 use zerorgb_core::{DeviceDriver, DriverFactory, LightingFrame, OpenedEndpoint, Rgb, PRIMARY_ROLE};
 use zerorgb_plugin_host::PluginFactory;
-use zerorgb_transport::{HidApiBackend, NusbBackend, NvapiI2cBackend, VirtualBackend, VirtualUsbBackend};
+use zerorgb_transport::{
+    HidApiBackend, NusbBackend, NvapiI2cBackend, VirtualBackend, VirtualUsbBackend,
+};
 
 #[derive(Parser)]
-#[command(name = "plugin_run", about = "Run a zerorgb plugin against a fixture or real hardware and print every IO")]
+#[command(
+    name = "plugin_run",
+    about = "Run a zerorgb plugin against a fixture or real hardware and print every IO"
+)]
 struct Args {
     /// Plugin directory (contains plugin.toml).
     plugin_dir: PathBuf,
@@ -68,19 +73,51 @@ struct Args {
 
 #[derive(Debug, PartialEq)]
 enum Action {
-    Static { zone: String, color: Rgb },
-    Off { zone: String },
-    Effect { zone: String, id: String, speed: Option<u8> },
-    Render { zone: String, color: Rgb },
-    Fan { channel: String, percent: u8 },
+    Static {
+        zone: String,
+        color: Rgb,
+    },
+    Off {
+        zone: String,
+    },
+    Effect {
+        zone: String,
+        id: String,
+        speed: Option<u8>,
+    },
+    Render {
+        zone: String,
+        color: Rgb,
+    },
+    Fan {
+        channel: String,
+        percent: u8,
+    },
     Rpm,
     Sensors,
     Shutdown,
-    Anim { effect: String, speed: u8, secs: f64 },
-    Image { display: String, path: String, fit: FitMode, rotation: u16 },
-    Color { display: String, color: Rgb },
-    Sleep { ms: u64 },
-    Brightness { display: String, percent: u8 },
+    Anim {
+        effect: String,
+        speed: u8,
+        secs: f64,
+    },
+    Image {
+        display: String,
+        path: String,
+        fit: FitMode,
+        rotation: u16,
+    },
+    Color {
+        display: String,
+        color: Rgb,
+    },
+    Sleep {
+        ms: u64,
+    },
+    Brightness {
+        display: String,
+        percent: u8,
+    },
 }
 
 fn parse_fit(s: &str) -> Option<FitMode> {
@@ -111,7 +148,9 @@ fn parse_image_tail(tail: &str) -> (String, FitMode, u16) {
 }
 
 fn parse_setting(raw: &str) -> Result<(String, SettingValue)> {
-    let (key, value) = raw.split_once('=').ok_or_else(|| anyhow!("{raw:?}: expected key=value"))?;
+    let (key, value) = raw
+        .split_once('=')
+        .ok_or_else(|| anyhow!("{raw:?}: expected key=value"))?;
     let value = if let Some(text) = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) {
         SettingValue::Text(text.to_owned())
     } else if let Ok(b) = value.parse::<bool>() {
@@ -146,25 +185,40 @@ fn parse_action(raw: &str) -> Result<Action> {
     Ok(match kind {
         "static" => {
             let (zone, color) = two("static:<zone>:#rrggbb")?;
-            Action::Static { zone, color: parse_color(&color)? }
+            Action::Static {
+                zone,
+                color: parse_color(&color)?,
+            }
         }
-        "off" if !rest.is_empty() => Action::Off { zone: rest.to_owned() },
+        "off" if !rest.is_empty() => Action::Off {
+            zone: rest.to_owned(),
+        },
         "effect" => {
             let (zone, tail) = two("effect:<zone>:<id>[:speed]")?;
             // Effect ids may contain ':' ("hw:rainbow"), so only a trailing number is a speed.
             let (id, speed) = match tail.rsplit_once(':') {
-                Some((id, n)) if id != "hw" && n.parse::<u8>().is_ok() => (id.to_owned(), n.parse().ok()),
+                Some((id, n)) if id != "hw" && n.parse::<u8>().is_ok() => {
+                    (id.to_owned(), n.parse().ok())
+                }
                 _ => (tail, None),
             };
             Action::Effect { zone, id, speed }
         }
         "render" => {
             let (zone, color) = two("render:<zone>:#rrggbb")?;
-            Action::Render { zone, color: parse_color(&color)? }
+            Action::Render {
+                zone,
+                color: parse_color(&color)?,
+            }
         }
         "fan" => {
             let (channel, pct) = two("fan:<channel>:<percent>")?;
-            Action::Fan { channel, percent: pct.parse().with_context(|| format!("{raw:?}: percent must be 0..=100"))? }
+            Action::Fan {
+                channel,
+                percent: pct
+                    .parse()
+                    .with_context(|| format!("{raw:?}: percent must be 0..=100"))?,
+            }
         }
         "rpm" if rest.is_empty() => Action::Rpm,
         "sensors" if rest.is_empty() => Action::Sensors,
@@ -176,23 +230,44 @@ fn parse_action(raw: &str) -> Result<Action> {
             };
             Action::Anim {
                 effect: effect.to_owned(),
-                speed: speed.parse().with_context(|| format!("{raw:?}: speed must be 0..=100"))?,
-                secs: secs.parse().with_context(|| format!("{raw:?}: seconds must be a number"))?,
+                speed: speed
+                    .parse()
+                    .with_context(|| format!("{raw:?}: speed must be 0..=100"))?,
+                secs: secs
+                    .parse()
+                    .with_context(|| format!("{raw:?}: seconds must be a number"))?,
             }
         }
         "image" => {
             let (display, tail) = two("image:<display>:<path>[:fit[:rotation]]")?;
             let (path, fit, rotation) = parse_image_tail(&tail);
-            Action::Image { display, path, fit, rotation }
+            Action::Image {
+                display,
+                path,
+                fit,
+                rotation,
+            }
         }
         "color" => {
             let (display, color) = two("color:<display>:#rrggbb")?;
-            Action::Color { display, color: parse_color(&color)? }
+            Action::Color {
+                display,
+                color: parse_color(&color)?,
+            }
         }
-        "sleep" => Action::Sleep { ms: rest.parse().with_context(|| format!("{raw:?}: expected sleep:<ms>"))? },
+        "sleep" => Action::Sleep {
+            ms: rest
+                .parse()
+                .with_context(|| format!("{raw:?}: expected sleep:<ms>"))?,
+        },
         "brightness" => {
             let (display, pct) = two("brightness:<display>:<percent>")?;
-            Action::Brightness { display, percent: pct.parse().with_context(|| format!("{raw:?}: percent must be 0..=100"))? }
+            Action::Brightness {
+                display,
+                percent: pct
+                    .parse()
+                    .with_context(|| format!("{raw:?}: percent must be 0..=100"))?,
+            }
         }
         _ => bail!("unknown action {raw:?}"),
     })
@@ -205,8 +280,18 @@ fn run_action(driver: &mut dyn DeviceDriver, action: &Action) -> Result<()> {
         }
         Action::Off { zone } => apply_mode(driver, zone, LightingMode::Off),
         Action::Effect { zone, id, speed } => {
-            let params = EffectParams { speed: speed.unwrap_or(EffectParams::default().speed), ..Default::default() };
-            apply_mode(driver, zone, LightingMode::Effect { effect: id.clone(), params })
+            let params = EffectParams {
+                speed: speed.unwrap_or(EffectParams::default().speed),
+                ..Default::default()
+            };
+            apply_mode(
+                driver,
+                zone,
+                LightingMode::Effect {
+                    effect: id.clone(),
+                    params,
+                },
+            )
         }
         Action::Render { zone, color } => {
             let leds = led_count(driver, zone)?;
@@ -220,13 +305,25 @@ fn run_action(driver: &mut dyn DeviceDriver, action: &Action) -> Result<()> {
         Action::Rpm => {
             let mut rpm: Vec<_> = driver.read_fan_rpm()?.into_iter().collect();
             rpm.sort();
-            println!("# rpm {}", rpm.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" "));
+            println!(
+                "# rpm {}",
+                rpm.iter()
+                    .map(|(k, v)| format!("{k}={v}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
             Ok(())
         }
         Action::Sensors => {
             let mut s: Vec<_> = driver.read_sensors()?.into_iter().collect();
             s.sort_by(|a, b| a.0.cmp(&b.0));
-            println!("# sensors {}", s.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" "));
+            println!(
+                "# sensors {}",
+                s.iter()
+                    .map(|(k, v)| format!("{k}={v}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
             Ok(())
         }
         Action::Shutdown => {
@@ -234,8 +331,17 @@ fn run_action(driver: &mut dyn DeviceDriver, action: &Action) -> Result<()> {
             println!("# shutdown done");
             Ok(())
         }
-        Action::Anim { effect, speed, secs } => animate(driver, effect, *speed, *secs),
-        Action::Image { display, path, fit, rotation } => {
+        Action::Anim {
+            effect,
+            speed,
+            secs,
+        } => animate(driver, effect, *speed, *secs),
+        Action::Image {
+            display,
+            path,
+            fit,
+            rotation,
+        } => {
             let info = driver
                 .info()
                 .displays
@@ -243,15 +349,25 @@ fn run_action(driver: &mut dyn DeviceDriver, action: &Action) -> Result<()> {
                 .find(|d| &d.id == display)
                 .cloned()
                 .ok_or_else(|| anyhow!("no such display {display:?}"))?;
-            let media = zerorgb_display::render_media(&info, std::path::Path::new(path), *fit, *rotation)?;
+            let media =
+                zerorgb_display::render_media(&info, std::path::Path::new(path), *fit, *rotation)?;
             if let Some(w) = &media.warning {
                 println!("# warning: {w}");
             }
             if media.animated {
-                println!("# animation: {} frames, sending the first", media.frames.len());
+                println!(
+                    "# animation: {} frames, sending the first",
+                    media.frames.len()
+                );
             }
             let frame = &media.frames[0].image;
-            println!("# display {display} {}x{} format={} bytes={}", frame.width, frame.height, format_name(frame.format), frame.data.len());
+            println!(
+                "# display {display} {}x{} format={} bytes={}",
+                frame.width,
+                frame.height,
+                format_name(frame.format),
+                frame.data.len()
+            );
             driver.display_frame(display, frame)?;
             Ok(())
         }
@@ -284,10 +400,17 @@ fn run_action(driver: &mut dyn DeviceDriver, action: &Action) -> Result<()> {
 fn animate(driver: &mut dyn DeviceDriver, effect: &str, speed: u8, secs: f64) -> Result<()> {
     let mode = LightingMode::Effect {
         effect: effect.to_owned(),
-        params: EffectParams { speed, ..Default::default() },
+        params: EffectParams {
+            speed,
+            ..Default::default()
+        },
     };
-    let zones: Vec<(String, usize)> =
-        driver.info().zones.iter().map(|z| (z.id.clone(), z.led_count as usize)).collect();
+    let zones: Vec<(String, usize)> = driver
+        .info()
+        .zones
+        .iter()
+        .map(|z| (z.id.clone(), z.led_count as usize))
+        .collect();
     let mut renderers = Vec::new();
     for (id, leds) in zones {
         let r = zerorgb_engine::effects::create_renderer(&mode)
@@ -359,7 +482,8 @@ fn apply_mode(driver: &mut dyn DeviceDriver, zone: &str, mode: LightingMode) -> 
     if is_hw {
         bail!("device declined hardware effect");
     }
-    let mut renderer = zerorgb_engine::effects::create_renderer(&mode).map_err(|id| anyhow!("unknown effect {id:?}"))?;
+    let mut renderer = zerorgb_engine::effects::create_renderer(&mode)
+        .map_err(|id| anyhow!("unknown effect {id:?}"))?;
     let mut colors = vec![Rgb::BLACK; leds];
     renderer.render(0.0, &mut colors);
     send_frame(driver, zone, colors)
@@ -389,7 +513,9 @@ impl<'de> Deserialize<'de> for Num {
                     Some(h) => u64::from_str_radix(h, 16),
                     None => t.parse(),
                 };
-                parsed.map(Num).map_err(|e| serde::de::Error::custom(format!("bad number {s:?}: {e}")))
+                parsed
+                    .map(Num)
+                    .map_err(|e| serde::de::Error::custom(format!("bad number {s:?}: {e}")))
             }
         }
     }
@@ -408,8 +534,15 @@ struct Hex(Vec<u8>);
 impl<'de> Deserialize<'de> for Hex {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let s = String::deserialize(d)?;
-        let cleaned: String = s.trim().trim_start_matches("0x").chars().filter(|c| !c.is_whitespace() && *c != ':').collect();
-        hex::decode(&cleaned).map(Hex).map_err(|e| serde::de::Error::custom(format!("bad hex {s:?}: {e}")))
+        let cleaned: String = s
+            .trim()
+            .trim_start_matches("0x")
+            .chars()
+            .filter(|c| !c.is_whitespace() && *c != ':')
+            .collect();
+        hex::decode(&cleaned)
+            .map(Hex)
+            .map_err(|e| serde::de::Error::custom(format!("bad hex {s:?}: {e}")))
     }
 }
 
@@ -536,7 +669,11 @@ fn fixture_backends(f: Fixture) -> Result<Backends> {
                     path: h.path.unwrap_or_else(|| format!("virtual:{name}")),
                     vendor_id: h.vid.to("vid")?,
                     product_id: h.pid.to("pid")?,
-                    usage_page: h.usage_page.map(|n| n.to("usage_page")).transpose()?.unwrap_or(0xFF00),
+                    usage_page: h
+                        .usage_page
+                        .map(|n| n.to("usage_page"))
+                        .transpose()?
+                        .unwrap_or(0xFF00),
                     usage: h.usage.map(|n| n.to("usage")).transpose()?.unwrap_or(1),
                     interface_number: h.interface.map_or(0, |n| n as i32),
                     serial_number: h.serial,
@@ -548,9 +685,10 @@ fn fixture_backends(f: Fixture) -> Result<Backends> {
                     handle.push_input(input.0);
                 }
                 for (id, data) in h.feature_responses {
-                    let id: u8 = serde_json::from_value::<Num>(serde_json::Value::String(id.clone()))
-                        .map_err(|e| anyhow!("{e}"))?
-                        .to("feature report id")?;
+                    let id: u8 =
+                        serde_json::from_value::<Num>(serde_json::Value::String(id.clone()))
+                            .map_err(|e| anyhow!("{e}"))?
+                            .to("feature report id")?;
                     handle.set_feature_response(id, data.0);
                 }
                 for rule in h.responses {
@@ -604,16 +742,29 @@ fn fixture_backends(f: Fixture) -> Result<Backends> {
                     handle.push_in(q.ep.to("ep")?, q.data.0);
                 }
                 for r in u.responses {
-                    handle.respond_to(r.ep.to("ep")?, &r.prefix.0, r.reply_ep.to("reply_ep")?, r.reply.0);
+                    handle.respond_to(
+                        r.ep.to("ep")?,
+                        &r.prefix.0,
+                        r.reply_ep.to("reply_ep")?,
+                        r.reply.0,
+                    );
                 }
             }
         }
     }
-    Ok(Backends { hid: vec![Arc::new(hid)], usb: vec![Arc::new(usb)], i2c: Vec::new() })
+    Ok(Backends {
+        hid: vec![Arc::new(hid)],
+        usb: vec![Arc::new(usb)],
+        i2c: Vec::new(),
+    })
 }
 
 fn real_backends() -> Backends {
-    let mut b = Backends { hid: Vec::new(), usb: Vec::new(), i2c: vec![Arc::new(NvapiI2cBackend::new())] };
+    let mut b = Backends {
+        hid: Vec::new(),
+        usb: Vec::new(),
+        i2c: vec![Arc::new(NvapiI2cBackend::new())],
+    };
     match HidApiBackend::new() {
         Ok(h) => b.hid.push(Arc::new(h)),
         Err(e) => println!("# hidapi unavailable: {e}"),
@@ -643,17 +794,31 @@ impl HidDevice for LogHid {
         self.inner.info()
     }
     fn write(&mut self, data: &[u8]) -> zerorgb_core::Result<usize> {
-        println!("{} write report=0x{:02x} {}", self.role, data.first().copied().unwrap_or(0), hexline(data));
+        println!(
+            "{} write report=0x{:02x} {}",
+            self.role,
+            data.first().copied().unwrap_or(0),
+            hexline(data)
+        );
         self.inner.write(data)
     }
     fn send_feature_report(&mut self, data: &[u8]) -> zerorgb_core::Result<()> {
-        println!("{} feature_set report=0x{:02x} {}", self.role, data.first().copied().unwrap_or(0), hexline(data));
+        println!(
+            "{} feature_set report=0x{:02x} {}",
+            self.role,
+            data.first().copied().unwrap_or(0),
+            hexline(data)
+        );
         self.inner.send_feature_report(data)
     }
     fn get_feature_report(&mut self, buf: &mut [u8]) -> zerorgb_core::Result<usize> {
         let id = buf.first().copied().unwrap_or(0);
         let n = self.inner.get_feature_report(buf)?;
-        println!("{} feature_get report=0x{id:02x} {}", self.role, hexline(&buf[..n.min(buf.len())]));
+        println!(
+            "{} feature_get report=0x{id:02x} {}",
+            self.role,
+            hexline(&buf[..n.min(buf.len())])
+        );
         Ok(n)
     }
     fn read_timeout(&mut self, buf: &mut [u8], timeout_ms: i32) -> zerorgb_core::Result<usize> {
@@ -679,16 +844,30 @@ impl UsbDevice for LogUsb {
     fn interface_number(&self) -> u8 {
         self.inner.interface_number()
     }
-    fn write_endpoint(&mut self, endpoint: u8, data: &[u8], timeout_ms: u32) -> zerorgb_core::Result<usize> {
+    fn write_endpoint(
+        &mut self,
+        endpoint: u8,
+        data: &[u8],
+        timeout_ms: u32,
+    ) -> zerorgb_core::Result<usize> {
         println!("{} write ep=0x{endpoint:02x} {}", self.role, hexline(data));
         self.inner.write_endpoint(endpoint, data, timeout_ms)
     }
-    fn read_endpoint(&mut self, endpoint: u8, buf: &mut [u8], timeout_ms: u32) -> zerorgb_core::Result<usize> {
+    fn read_endpoint(
+        &mut self,
+        endpoint: u8,
+        buf: &mut [u8],
+        timeout_ms: u32,
+    ) -> zerorgb_core::Result<usize> {
         let n = self.inner.read_endpoint(endpoint, buf, timeout_ms)?;
         if n == 0 {
             println!("{} read ep=0x{endpoint:02x} (timeout)", self.role);
         } else {
-            println!("{} read ep=0x{endpoint:02x} {}", self.role, hexline(&buf[..n.min(buf.len())]));
+            println!(
+                "{} read ep=0x{endpoint:02x} {}",
+                self.role,
+                hexline(&buf[..n.min(buf.len())])
+            );
         }
         Ok(n)
     }
@@ -711,7 +890,12 @@ impl I2cDevice for LogI2c {
         self.inner.address()
     }
     fn write(&mut self, reg: Option<u8>, data: &[u8]) -> zerorgb_core::Result<()> {
-        println!("{} i2c-write {} {}", self.role, reg_text(reg), hexline(data));
+        println!(
+            "{} i2c-write {} {}",
+            self.role,
+            reg_text(reg),
+            hexline(data)
+        );
         self.inner.write(reg, data)
     }
     fn read(&mut self, reg: Option<u8>, buf: &mut [u8]) -> zerorgb_core::Result<()> {
@@ -721,7 +905,12 @@ impl I2cDevice for LogI2c {
                 Ok(())
             }
             Err(e) => {
-                println!("{} i2c-read {} len={} failed: {e}", self.role, reg_text(reg), buf.len());
+                println!(
+                    "{} i2c-read {} len={} failed: {e}",
+                    self.role,
+                    reg_text(reg),
+                    buf.len()
+                );
                 Err(e)
             }
         }
@@ -786,17 +975,31 @@ fn run() -> Result<()> {
                 .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("zerorgb_plugin=info,warn")),
         )
         .init();
-    let actions = args.actions.iter().map(|a| parse_action(a)).collect::<Result<Vec<_>>>()?;
-    let settings: DeviceSettings = args.settings.iter().map(|s| parse_setting(s)).collect::<Result<_>>()?;
+    let actions = args
+        .actions
+        .iter()
+        .map(|a| parse_action(a))
+        .collect::<Result<Vec<_>>>()?;
+    let settings: DeviceSettings = args
+        .settings
+        .iter()
+        .map(|s| parse_setting(s))
+        .collect::<Result<_>>()?;
 
-    let factory = PluginFactory::from_dir(&args.plugin_dir).map_err(|e| anyhow!("cannot load plugin: {e}"))?;
+    let factory = PluginFactory::from_dir(&args.plugin_dir)
+        .map_err(|e| anyhow!("cannot load plugin: {e}"))?;
     let manifest = factory.manifest().clone();
-    println!("# plugin {} {} (permissions {:?})", manifest.id, manifest.version, manifest.permissions);
+    println!(
+        "# plugin {} {} (permissions {:?})",
+        manifest.id, manifest.version, manifest.permissions
+    );
 
     let backends = match (&args.fixture, args.real) {
         (Some(path), false) => {
-            let text = std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
-            let fixture: Fixture = serde_json::from_str(&text).with_context(|| format!("invalid fixture {}", path.display()))?;
+            let text = std::fs::read_to_string(path)
+                .with_context(|| format!("cannot read {}", path.display()))?;
+            let fixture: Fixture = serde_json::from_str(&text)
+                .with_context(|| format!("invalid fixture {}", path.display()))?;
             fixture_backends(fixture)?
         }
         _ => real_backends(),
@@ -829,7 +1032,11 @@ fn run() -> Result<()> {
         let role = if manifest.matches(info) {
             Some("match".to_owned())
         } else {
-            manifest.companions.iter().find(|c| c.matches(info)).map(|c| format!("companion:{}", c.role))
+            manifest
+                .companions
+                .iter()
+                .find(|c| c.matches(info))
+                .map(|c| format!("companion:{}", c.role))
         };
         if let Some(role) = role {
             println!("# candidate [{role}] {}", describe(info));
@@ -840,7 +1047,12 @@ fn run() -> Result<()> {
     let mut skipped_missing = Vec::new();
     let mut chosen = None;
     for info in &all {
-        if args.primary.as_deref().is_some_and(|p| !info.path().contains(p)) || !factory.matches(info) {
+        if args
+            .primary
+            .as_deref()
+            .is_some_and(|p| !info.path().contains(p))
+            || !factory.matches(info)
+        {
             continue;
         }
         match factory.plan(info, &all) {
@@ -856,15 +1068,28 @@ fn run() -> Result<()> {
             bail!("no endpoint matches the plugin's [[match]] rules (see candidates above)");
         }
         let roles: Vec<&str> = manifest.companion_roles();
-        bail!("{:?} match but required companion roles {roles:?} are not all available", skipped_missing);
+        bail!(
+            "{:?} match but required companion roles {roles:?} are not all available",
+            skipped_missing
+        );
     };
     let plan_text: Vec<String> = plan
         .endpoints
         .iter()
         .map(|e| match &e.info {
-            TransportInfo::Usb(_) => format!("{}={} (usb interface {})", e.role, e.info.path(), e.usb_interface),
+            TransportInfo::Usb(_) => format!(
+                "{}={} (usb interface {})",
+                e.role,
+                e.info.path(),
+                e.usb_interface
+            ),
             TransportInfo::Hid(_) => format!("{}={}", e.role, e.info.path()),
-            TransportInfo::I2c(_) => format!("{}={} (i2c address 0x{:02x})", e.role, e.info.path(), e.i2c_address),
+            TransportInfo::I2c(_) => format!(
+                "{}={} (i2c address 0x{:02x})",
+                e.role,
+                e.info.path(),
+                e.i2c_address
+            ),
         })
         .collect();
     println!("# plan: {}", plan_text.join(" "));
@@ -875,10 +1100,19 @@ fn run() -> Result<()> {
     let mut opened = Vec::new();
     let mut seen_roles: HashMap<&str, usize> = HashMap::new();
     for planned in &plan.endpoints {
-        let shared = plan.endpoints.iter().filter(|e| e.role == planned.role).count() > 1;
+        let shared = plan
+            .endpoints
+            .iter()
+            .filter(|e| e.role == planned.role)
+            .count()
+            > 1;
         let n = seen_roles.entry(planned.role.as_str()).or_default();
         *n += 1;
-        let label = if shared { format!("{}#{n}", planned.role) } else { planned.role.clone() };
+        let label = if shared {
+            format!("{}#{n}", planned.role)
+        } else {
+            planned.role.clone()
+        };
         let handle = match &planned.info {
             TransportInfo::Hid(info) => {
                 let mut last_err = None;
@@ -935,19 +1169,37 @@ fn run() -> Result<()> {
                 TransportHandle::I2c(Box::new(LogI2c { inner, role: label }))
             }
         };
-        opened.push(OpenedEndpoint { role: planned.role.clone(), info: planned.info.clone(), handle });
+        opened.push(OpenedEndpoint {
+            role: planned.role.clone(),
+            info: planned.info.clone(),
+            handle,
+        });
     }
-    println!("# opened {} endpoint(s); role {PRIMARY_ROLE:?} is the primary", opened.len());
+    println!(
+        "# opened {} endpoint(s); role {PRIMARY_ROLE:?} is the primary",
+        opened.len()
+    );
 
-    let mut driver = factory.create(opened, &settings).map_err(|e| anyhow!("create failed: {e}"))?;
+    let mut driver = factory
+        .create(opened, &settings)
+        .map_err(|e| anyhow!("create failed: {e}"))?;
     let info = driver.info().clone();
-    println!("# device id={} name={:?} vendor={:?} max_fps={}", info.id, info.name, info.vendor, info.max_fps);
+    println!(
+        "# device id={} name={:?} vendor={:?} max_fps={}",
+        info.id, info.name, info.vendor, info.max_fps
+    );
     for z in &info.zones {
         let fx: Vec<&str> = z.hardware_effects.iter().map(|e| e.id.as_str()).collect();
-        println!("# zone {} leds={} kind={:?} hardware_effects={fx:?}", z.id, z.led_count, z.kind);
+        println!(
+            "# zone {} leds={} kind={:?} hardware_effects={fx:?}",
+            z.id, z.led_count, z.kind
+        );
     }
     for f in &info.fans {
-        println!("# fan {} rpm={} pump={} min={}% allow_zero={}", f.id, f.has_rpm, f.is_pump, f.min_percent, f.allow_zero);
+        println!(
+            "# fan {} rpm={} pump={} min={}% allow_zero={}",
+            f.id, f.has_rpm, f.is_pump, f.min_percent, f.allow_zero
+        );
     }
     for s in &info.sensors {
         println!("# sensor {} unit={:?}", s.id, s.unit);
@@ -971,10 +1223,21 @@ fn run() -> Result<()> {
             SettingKind::Bool => "bool".to_owned(),
             SettingKind::Int { min, max } => format!("int {min}..={max}"),
             SettingKind::Choice { options } => {
-                format!("choice [{}]", options.iter().map(|o| o.value.as_str()).collect::<Vec<_>>().join(","))
+                format!(
+                    "choice [{}]",
+                    options
+                        .iter()
+                        .map(|o| o.value.as_str())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                )
             }
         };
-        println!("# setting {} {kind} default={}", s.key, serde_json::to_string(&s.default).unwrap_or_default());
+        println!(
+            "# setting {} {kind} default={}",
+            s.key,
+            serde_json::to_string(&s.default).unwrap_or_default()
+        );
     }
 
     for (raw, action) in args.actions.iter().zip(&actions) {
@@ -992,21 +1255,42 @@ mod tests {
     fn actions_parse() {
         assert_eq!(
             parse_action("static:strip:#ff0000").unwrap(),
-            Action::Static { zone: "strip".into(), color: Rgb::new(255, 0, 0) }
+            Action::Static {
+                zone: "strip".into(),
+                color: Rgb::new(255, 0, 0)
+            }
         );
         assert_eq!(
             parse_action("effect:z:hw:rainbow:40").unwrap(),
-            Action::Effect { zone: "z".into(), id: "hw:rainbow".into(), speed: Some(40) }
+            Action::Effect {
+                zone: "z".into(),
+                id: "hw:rainbow".into(),
+                speed: Some(40)
+            }
         );
         assert_eq!(
             parse_action("effect:z:hw:rainbow").unwrap(),
-            Action::Effect { zone: "z".into(), id: "hw:rainbow".into(), speed: None }
+            Action::Effect {
+                zone: "z".into(),
+                id: "hw:rainbow".into(),
+                speed: None
+            }
         );
         assert_eq!(
             parse_action("effect:z:breathing:5").unwrap(),
-            Action::Effect { zone: "z".into(), id: "breathing".into(), speed: Some(5) }
+            Action::Effect {
+                zone: "z".into(),
+                id: "breathing".into(),
+                speed: Some(5)
+            }
         );
-        assert_eq!(parse_action("fan:g1:40").unwrap(), Action::Fan { channel: "g1".into(), percent: 40 });
+        assert_eq!(
+            parse_action("fan:g1:40").unwrap(),
+            Action::Fan {
+                channel: "g1".into(),
+                percent: 40
+            }
+        );
         assert_eq!(parse_action("rpm").unwrap(), Action::Rpm);
         assert!(parse_action("off").is_err());
         assert!(parse_action("static:z:red").is_err());
@@ -1016,22 +1300,57 @@ mod tests {
     #[test]
     fn image_and_setting_args_parse() {
         let img = |a: &str| match parse_action(a).unwrap() {
-            Action::Image { display, path, fit, rotation } => (display, path, fit, rotation),
+            Action::Image {
+                display,
+                path,
+                fit,
+                rotation,
+            } => (display, path, fit, rotation),
             other => panic!("{other:?}"),
         };
-        assert_eq!(img("image:lcd:a.png"), ("lcd".into(), "a.png".into(), FitMode::Cover, 0));
-        assert_eq!(img("image:lcd:a.png:contain"), ("lcd".into(), "a.png".into(), FitMode::Contain, 0));
-        assert_eq!(img("image:lcd:a.png:stretch:270"), ("lcd".into(), "a.png".into(), FitMode::Stretch, 270));
+        assert_eq!(
+            img("image:lcd:a.png"),
+            ("lcd".into(), "a.png".into(), FitMode::Cover, 0)
+        );
+        assert_eq!(
+            img("image:lcd:a.png:contain"),
+            ("lcd".into(), "a.png".into(), FitMode::Contain, 0)
+        );
+        assert_eq!(
+            img("image:lcd:a.png:stretch:270"),
+            ("lcd".into(), "a.png".into(), FitMode::Stretch, 270)
+        );
         // Windows paths contain colons.
-        assert_eq!(img(r"image:lcd:C:pics.png"), ("lcd".into(), r"C:pics.png".into(), FitMode::Cover, 0));
-        assert_eq!(img(r"image:lcd:C:pics.png:cover:90"), ("lcd".into(), r"C:pics.png".into(), FitMode::Cover, 90));
-        assert_eq!(parse_action("brightness:lcd:70").unwrap(), Action::Brightness { display: "lcd".into(), percent: 70 });
+        assert_eq!(
+            img(r"image:lcd:C:pics.png"),
+            ("lcd".into(), r"C:pics.png".into(), FitMode::Cover, 0)
+        );
+        assert_eq!(
+            img(r"image:lcd:C:pics.png:cover:90"),
+            ("lcd".into(), r"C:pics.png".into(), FitMode::Cover, 90)
+        );
+        assert_eq!(
+            parse_action("brightness:lcd:70").unwrap(),
+            Action::Brightness {
+                display: "lcd".into(),
+                percent: 70
+            }
+        );
         assert!(parse_action("brightness:lcd:high").is_err());
 
-        assert_eq!(parse_setting("n=60").unwrap(), ("n".into(), SettingValue::Int(60)));
+        assert_eq!(
+            parse_setting("n=60").unwrap(),
+            ("n".into(), SettingValue::Int(60))
+        );
         assert_eq!(parse_setting("f=true").unwrap().1, SettingValue::Bool(true));
-        assert_eq!(parse_setting("side=left").unwrap().1, SettingValue::Text("left".into()));
-        assert_eq!(parse_setting("c=\"1\"").unwrap().1, SettingValue::Text("1".into()));
+        assert_eq!(
+            parse_setting("side=left").unwrap().1,
+            SettingValue::Text("left".into())
+        );
+        assert_eq!(
+            parse_setting("c=\"1\"").unwrap().1,
+            SettingValue::Text("1".into())
+        );
         assert!(parse_setting("novalue").is_err());
     }
 
@@ -1041,7 +1360,9 @@ mod tests {
             r#"{"endpoints":[{"transport":"usb","vid":"0x0416","pid":32832,"in":[{"ep":"0x81","data":"01 02:03"}]}]}"#,
         )
         .unwrap();
-        let FixtureEndpoint::Usb(u) = &f.endpoints[0] else { panic!() };
+        let FixtureEndpoint::Usb(u) = &f.endpoints[0] else {
+            panic!()
+        };
         assert_eq!((u.vid.0, u.pid.0), (0x416, 32832));
         assert_eq!(u.queued[0].data.0, vec![1, 2, 3]);
     }

@@ -67,11 +67,46 @@ struct FuryHwDef {
 }
 
 const HW_EFFECTS: &[FuryHwDef] = &[
-    FuryHwDef { id: "hw:rainbow", name: "Rainbow", mode: MODE_RAINBOW, colors: 0, speed: true, dir: true },
-    FuryHwDef { id: "hw:breath", name: "Breath", mode: MODE_BREATH, colors: 1, speed: true, dir: false },
-    FuryHwDef { id: "hw:flame", name: "Flame", mode: MODE_FLAME, colors: 0, speed: true, dir: true },
-    FuryHwDef { id: "hw:twilight", name: "Twilight", mode: MODE_TWILIGHT, colors: 0, speed: true, dir: false },
-    FuryHwDef { id: "hw:prism", name: "Prism", mode: MODE_PRISM, colors: 0, speed: true, dir: false },
+    FuryHwDef {
+        id: "hw:rainbow",
+        name: "Rainbow",
+        mode: MODE_RAINBOW,
+        colors: 0,
+        speed: true,
+        dir: true,
+    },
+    FuryHwDef {
+        id: "hw:breath",
+        name: "Breath",
+        mode: MODE_BREATH,
+        colors: 1,
+        speed: true,
+        dir: false,
+    },
+    FuryHwDef {
+        id: "hw:flame",
+        name: "Flame",
+        mode: MODE_FLAME,
+        colors: 0,
+        speed: true,
+        dir: true,
+    },
+    FuryHwDef {
+        id: "hw:twilight",
+        name: "Twilight",
+        mode: MODE_TWILIGHT,
+        colors: 0,
+        speed: true,
+        dir: false,
+    },
+    FuryHwDef {
+        id: "hw:prism",
+        name: "Prism",
+        mode: MODE_PRISM,
+        colors: 0,
+        speed: true,
+        dir: false,
+    },
 ];
 
 fn valid_ddr4_model(code: u8) -> bool {
@@ -87,7 +122,10 @@ fn test_fury_signature(bus: &dyn SmbusBus, slot_addr: u8, is_ddr5: bool) -> Opti
     if bus.read_byte(slot_addr).is_err() {
         return None;
     }
-    if bus.write_byte_data(slot_addr, REG_APPLY, BEGIN_TRANSFER).is_err() {
+    if bus
+        .write_byte_data(slot_addr, REG_APPLY, BEGIN_TRANSFER)
+        .is_err()
+    {
         return None;
     }
     std::thread::sleep(FURY_DELAY);
@@ -382,11 +420,16 @@ impl DeviceDriver for KingstonFuryDriver {
                     self.set_register_all(REG_DIRECTION, d)?;
                 }
                 if def.speed {
-                    let speed = ((100u16.saturating_sub(u16::from(params.speed.min(100)))) * 60 / 100) as u8;
+                    let speed = ((100u16.saturating_sub(u16::from(params.speed.min(100)))) * 60
+                        / 100) as u8;
                     self.set_register_all(REG_SPEED, speed)?;
                 }
                 if def.colors > 0 {
-                    let c = params.colors.first().copied().unwrap_or(Rgb::new(255, 0, 0));
+                    let c = params
+                        .colors
+                        .first()
+                        .copied()
+                        .unwrap_or(Rgb::new(255, 0, 0));
                     self.set_register_all(REG_NUM_COLORS, 1)?;
                     self.set_register_all(REG_MODE_BASE_RED, c.r)?;
                     self.set_register_all(REG_MODE_BASE_GREEN, c.g)?;

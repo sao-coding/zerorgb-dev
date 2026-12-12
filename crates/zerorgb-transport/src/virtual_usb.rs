@@ -43,8 +43,16 @@ impl VirtualUsbSpec {
                 subclass: 0,
                 protocol: 0,
                 endpoints: vec![
-                    UsbEndpointInfo { address: 0x01, kind: UsbTransferKind::Bulk, max_packet_size: 64 },
-                    UsbEndpointInfo { address: 0x81, kind: UsbTransferKind::Bulk, max_packet_size: 64 },
+                    UsbEndpointInfo {
+                        address: 0x01,
+                        kind: UsbTransferKind::Bulk,
+                        max_packet_size: 64,
+                    },
+                    UsbEndpointInfo {
+                        address: 0x81,
+                        kind: UsbTransferKind::Bulk,
+                        max_packet_size: 64,
+                    },
                 ],
             }],
         }
@@ -103,12 +111,23 @@ impl VirtualUsbHandle {
 
     /// OUT writes to one endpoint, in order.
     pub fn writes(&self, endpoint: u8) -> Vec<Vec<u8>> {
-        self.state.lock().writes.iter().filter(|(e, _)| *e == endpoint).map(|(_, d)| d.clone()).collect()
+        self.state
+            .lock()
+            .writes
+            .iter()
+            .filter(|(e, _)| *e == endpoint)
+            .map(|(_, d)| d.clone())
+            .collect()
     }
 
     /// Queue a packet to be returned by the next `read_endpoint` on `endpoint` (IN address).
     pub fn push_in(&self, endpoint: u8, data: Vec<u8>) {
-        self.state.lock().inputs.entry(endpoint).or_default().push_back(data);
+        self.state
+            .lock()
+            .inputs
+            .entry(endpoint)
+            .or_default()
+            .push_back(data);
     }
 
     /// When an OUT write on `out_endpoint` starts with `prefix`, queue `response` on
@@ -220,9 +239,14 @@ impl UsbBackend for VirtualUsbBackend {
             }
             let iface = guard.info.interfaces.iter().find(|i| i.number == interface);
             if !guard.info.interfaces.is_empty() && iface.is_none() {
-                return Err(Error::NotFound(format!("{}: no interface {interface}", info.path)));
+                return Err(Error::NotFound(format!(
+                    "{}: no interface {interface}",
+                    info.path
+                )));
             }
-            let endpoints = iface.map(|i| i.endpoints.iter().map(|e| e.address).collect()).unwrap_or_default();
+            let endpoints = iface
+                .map(|i| i.endpoints.iter().map(|e| e.address).collect())
+                .unwrap_or_default();
             guard.claimed = true;
             return Ok(Box::new(VirtualOpenUsb {
                 state: Arc::clone(d),
@@ -276,7 +300,9 @@ impl UsbDevice for VirtualOpenUsb {
 
     fn write_endpoint(&mut self, endpoint: u8, data: &[u8], _timeout_ms: u32) -> Result<usize> {
         if endpoint & 0x80 != 0 {
-            return Err(Error::InvalidArgument(format!("endpoint 0x{endpoint:02x} is an IN endpoint")));
+            return Err(Error::InvalidArgument(format!(
+                "endpoint 0x{endpoint:02x} is an IN endpoint"
+            )));
         }
         let mut state = self.check(endpoint)?;
         state.writes.push((endpoint, data.to_vec()));
@@ -294,11 +320,17 @@ impl UsbDevice for VirtualOpenUsb {
 
     fn read_endpoint(&mut self, endpoint: u8, buf: &mut [u8], _timeout_ms: u32) -> Result<usize> {
         if endpoint & 0x80 == 0 {
-            return Err(Error::InvalidArgument(format!("endpoint 0x{endpoint:02x} is an OUT endpoint")));
+            return Err(Error::InvalidArgument(format!(
+                "endpoint 0x{endpoint:02x} is an OUT endpoint"
+            )));
         }
         let mut state = self.check(endpoint)?;
         // Never blocks: queued data immediately, else Ok(0) (timeout).
-        let Some(packet) = state.inputs.get_mut(&endpoint).and_then(VecDeque::pop_front) else {
+        let Some(packet) = state
+            .inputs
+            .get_mut(&endpoint)
+            .and_then(VecDeque::pop_front)
+        else {
             return Ok(0);
         };
         let n = packet.len().min(buf.len());
@@ -329,8 +361,14 @@ mod tests {
         assert_eq!(dev.write_endpoint(0x01, &[1, 2, 3], 100).unwrap(), 3);
         assert_eq!(h.writes(0x01), vec![vec![1, 2, 3]]);
         assert_eq!(h.all_writes(), vec![(0x01, vec![1, 2, 3])]);
-        assert!(matches!(dev.write_endpoint(0x02, &[0], 100), Err(Error::InvalidArgument(_))));
-        assert!(matches!(dev.write_endpoint(0x81, &[0], 100), Err(Error::InvalidArgument(_))));
+        assert!(matches!(
+            dev.write_endpoint(0x02, &[0], 100),
+            Err(Error::InvalidArgument(_))
+        ));
+        assert!(matches!(
+            dev.write_endpoint(0x81, &[0], 100),
+            Err(Error::InvalidArgument(_))
+        ));
     }
 
     #[test]
@@ -342,7 +380,10 @@ mod tests {
         h.push_in(0x81, vec![9, 8, 7, 6, 5]);
         assert_eq!(dev.read_endpoint(0x81, &mut buf, 10).unwrap(), 4);
         assert_eq!(buf, [9, 8, 7, 6]);
-        assert!(matches!(dev.read_endpoint(0x01, &mut buf, 10), Err(Error::InvalidArgument(_))));
+        assert!(matches!(
+            dev.read_endpoint(0x01, &mut buf, 10),
+            Err(Error::InvalidArgument(_))
+        ));
     }
 
     #[test]
@@ -386,9 +427,15 @@ mod tests {
         let mut dev = b.open(&info, 0).unwrap();
         h.unplug();
         assert!(b.enumerate().unwrap().is_empty());
-        assert!(matches!(dev.write_endpoint(0x01, &[0], 10), Err(Error::Disconnected)));
+        assert!(matches!(
+            dev.write_endpoint(0x01, &[0], 10),
+            Err(Error::Disconnected)
+        ));
         let mut buf = [0u8; 2];
-        assert!(matches!(dev.read_endpoint(0x81, &mut buf, 10), Err(Error::Disconnected)));
+        assert!(matches!(
+            dev.read_endpoint(0x81, &mut buf, 10),
+            Err(Error::Disconnected)
+        ));
         assert!(matches!(b.open(&info, 0), Err(Error::NotFound(_))));
     }
 }

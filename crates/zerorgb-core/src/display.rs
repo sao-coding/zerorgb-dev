@@ -200,7 +200,14 @@ pub fn default_panel_layout() -> String {
 
 /// Sensors a panel shows when none are configured.
 pub fn default_panel_sensors() -> Vec<String> {
-    ["gpu0:temp", "gpu0:load", "system:cpu.load", "system:ram.load"].map(String::from).to_vec()
+    [
+        "gpu0:temp",
+        "gpu0:load",
+        "system:cpu.load",
+        "system:ram.load",
+    ]
+    .map(String::from)
+    .to_vec()
 }
 
 /// Gauge styles the renderer knows.
@@ -256,7 +263,11 @@ fn d80() -> u8 {
 
 impl Default for DisplayState {
     fn default() -> Self {
-        Self { mode: DisplayMode::default(), brightness: 80, rotation: 0 }
+        Self {
+            mode: DisplayMode::default(),
+            brightness: 80,
+            rotation: 0,
+        }
     }
 }
 
@@ -275,11 +286,28 @@ mod tests {
 
     #[test]
     fn old_gauge_and_panel_json_still_loads() {
-        let g: DisplayMode = serde_json::from_str(r##"{"mode":"gauge","sensor":"gpu0:temp","accent":"#ff00aa"}"##).unwrap();
-        let DisplayMode::Gauge { accent_end, text_color, sublabel, .. } = g else { panic!("gauge") };
+        let g: DisplayMode =
+            serde_json::from_str(r##"{"mode":"gauge","sensor":"gpu0:temp","accent":"#ff00aa"}"##)
+                .unwrap();
+        let DisplayMode::Gauge {
+            accent_end,
+            text_color,
+            sublabel,
+            ..
+        } = g
+        else {
+            panic!("gauge")
+        };
         assert_eq!((accent_end, text_color, sublabel), (None, Rgb::WHITE, None));
-        let p: DisplayMode = serde_json::from_str(r#"{"mode":"panel","layout":"dashboard","sensors":["a"]}"#).unwrap();
-        let DisplayMode::Panel { widgets, sensors, .. } = p else { panic!("panel") };
+        let p: DisplayMode =
+            serde_json::from_str(r#"{"mode":"panel","layout":"dashboard","sensors":["a"]}"#)
+                .unwrap();
+        let DisplayMode::Panel {
+            widgets, sensors, ..
+        } = p
+        else {
+            panic!("panel")
+        };
         assert!(widgets.is_empty());
         assert_eq!(sensors, ["a"]);
     }
@@ -290,7 +318,9 @@ mod tests {
             r##"{"mode":"panel","widgets":[{"sensor":"gpu0:temp"},{"kind":"clock"},{"kind":"bar","sensor":"x","max":3000,"accent":"#112233"}]}"##,
         )
         .unwrap();
-        let DisplayMode::Panel { widgets, .. } = &p else { panic!("panel") };
+        let DisplayMode::Panel { widgets, .. } = &p else {
+            panic!("panel")
+        };
         assert_eq!(widgets[0].kind, PanelWidgetKind::Ring);
         assert_eq!((widgets[0].min, widgets[0].max), (0.0, 100.0));
         assert_eq!(widgets[1].kind, PanelWidgetKind::Clock);

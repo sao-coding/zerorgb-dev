@@ -54,7 +54,9 @@ impl SettingDescriptor {
             (SettingKind::Int { min, max }, SettingValue::Int(v)) => {
                 Err(format!("{}: {v} is outside {min}..={max}", self.key))
             }
-            (SettingKind::Choice { options }, SettingValue::Text(t)) if options.iter().any(|o| &o.value == t) => {
+            (SettingKind::Choice { options }, SettingValue::Text(t))
+                if options.iter().any(|o| &o.value == t) =>
+            {
                 Ok(())
             }
             (SettingKind::Choice { .. }, SettingValue::Text(t)) => {

@@ -231,7 +231,12 @@ impl std::fmt::Debug for TransportHandle {
         match self {
             TransportHandle::Hid(d) => write!(f, "TransportHandle::Hid({})", d.info().path),
             TransportHandle::Usb(d) => write!(f, "TransportHandle::Usb({})", d.info().path),
-            TransportHandle::I2c(d) => write!(f, "TransportHandle::I2c({}@0x{:02X})", d.info().path, d.address()),
+            TransportHandle::I2c(d) => write!(
+                f,
+                "TransportHandle::I2c({}@0x{:02X})",
+                d.info().path,
+                d.address()
+            ),
         }
     }
 }

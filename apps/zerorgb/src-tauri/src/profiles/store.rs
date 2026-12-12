@@ -104,6 +104,75 @@ impl ProfileStore {
         c.locale = locale;
         self.persist(&c)
     }
+    pub fn mqtt_config(&self) -> zerorgb_mqtt::MqttConfig {
+        let mut cfg = self.lock().mqtt.clone().unwrap_or_default().migrated();
+        if cfg.password.is_none() && self.path.is_some() {
+            cfg.password = crate::mqtt::load_password();
+        }
+        if cfg.builtin.password.is_none() && self.path.is_some() {
+            cfg.builtin.password = crate::mqtt::load_builtin_password();
+        }
+        cfg
+    }
+    pub fn set_mqtt_config(&self, cfg: &zerorgb_mqtt::MqttConfig) -> Result<()> {
+        let mut persisted = cfg.clone();
+        if self.path.is_some() && crate::mqtt::save_password(persisted.password.as_deref()) {
+            persisted.password = None;
+        }
+        if self.path.is_some()
+            && crate::mqtt::save_builtin_password(persisted.builtin.password.as_deref())
+        {
+            persisted.builtin.password = None;
+        }
+        let mut c = self.lock();
+        c.mqtt = Some(persisted);
+        self.persist(&c)
+    }
+    pub fn http_config(&self) -> zerorgb_http::HttpConfig {
+        self.lock().http_api.clone().unwrap_or_default()
+    }
+    pub fn set_http_config(&self, cfg: &zerorgb_http::HttpConfig) -> Result<()> {
+        let mut c = self.lock();
+        c.http_api = Some(cfg.clone());
+        self.persist(&c)
+    }
+    /// The API bearer token, if one exists.
+    pub fn http_token(&self) -> Option<String> {
+        if self.path.is_some() {
+            if let Some(t) = crate::http_api::load_token() {
+                return Some(t);
+            }
+        }
+        self.lock().http_token.clone().filter(|t| !t.is_empty())
+    }
+    /// Store a new token (Credential Manager first, `config.json` only as a fallback).
+    pub fn set_http_token(&self, token: &str) -> Result<()> {
+        let in_keyring = self.path.is_some() && crate::http_api::save_token(Some(token));
+        let mut c = self.lock();
+        c.http_token = if in_keyring {
+            None
+        } else {
+            Some(token.to_owned())
+        };
+        self.persist(&c)
+    }
+    /// The existing token, or a freshly generated one.
+    pub fn ensure_http_token(&self) -> Result<String> {
+        if let Some(t) = self.http_token() {
+            return Ok(t);
+        }
+        let t = zerorgb_http::generate_token();
+        self.set_http_token(&t)?;
+        Ok(t)
+    }
+    pub fn openrgb_config(&self) -> zerorgb_openrgb::OpenRgbConfig {
+        self.lock().openrgb.clone().unwrap_or_default()
+    }
+    pub fn set_openrgb_config(&self, cfg: &zerorgb_openrgb::OpenRgbConfig) -> Result<()> {
+        let mut c = self.lock();
+        c.openrgb = Some(cfg.clone());
+        self.persist(&c)
+    }
     pub fn changed_payload(&self) -> ProfilesChanged {
         let c = self.lock();
         ProfilesChanged {
@@ -237,11 +306,24 @@ impl ProfileStore {
         if cfg.locale.is_some() {
             c.locale = cfg.locale;
         }
+        if let Some(mut mqtt) = cfg.mqtt {
+            if self.path.is_some() && crate::mqtt::save_password(mqtt.password.as_deref()) {
+                mqtt.password = None;
+            }
+            if self.path.is_some()
+                && crate::mqtt::save_builtin_password(mqtt.builtin.password.as_deref())
+            {
+                mqtt.builtin.password = None;
+            }
+            c.mqtt = Some(mqtt);
+        }
         self.persist(&c)
     }
 
     pub fn export_config(&self, path: &Path) -> Result<()> {
-        write_atomic(path, &to_json(&*self.lock())?)
+        let mut cfg = self.lock().clone();
+        cfg.http_token = None;
+        write_atomic(path, &to_json(&cfg)?)
     }
 }
 
@@ -327,6 +409,44 @@ mod tests {
         assert_ne!(b.id, "a");
         let reloaded = ProfileStore::load(Some(dir.join("config.json")));
         assert_eq!(reloaded.list().len(), 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn mqtt_config_migrates_legacy_config_json() {
+        let dir = std::env::temp_dir().join(format!("zerorgb-mqtt-mig-{}", now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg_path = dir.join("config.json");
+        std::fs::write(
+            &cfg_path,
+            r#"{
+                "format": "zerorgb.config",
+                "version": 1,
+                "mqtt": {
+                    "enabled": true,
+                    "mode": "built_in",
+                    "builtin": { "port": 1885, "lan": false, "username": "legacy_user" },
+                    "lights": [
+                        { "id": "strip1", "name": "Strip 1", "command_topic": "wled/strip1/api", "max_hz": 15 }
+                    ]
+                }
+            }"#,
+        )
+        .unwrap();
+        let store = ProfileStore::load(Some(cfg_path));
+        let mqtt = store.mqtt_config();
+        assert_eq!(
+            mqtt.version,
+            zerorgb_mqtt::config::CURRENT_MQTT_CONFIG_VERSION
+        );
+        assert!(mqtt.enabled);
+        assert!(mqtt.builtin.enabled);
+        assert_eq!(mqtt.builtin.port, 1885);
+        assert!(!mqtt.builtin.lan);
+        assert_eq!(mqtt.builtin.username, "legacy_user");
+        assert_eq!(mqtt.lights.len(), 1);
+        assert!(mqtt.lights[0].enabled);
+        assert_eq!(mqtt.lights[0].max_hz, 15);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

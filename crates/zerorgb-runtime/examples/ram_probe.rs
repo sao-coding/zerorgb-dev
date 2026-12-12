@@ -20,7 +20,10 @@ use zerorgb_runtime::{Runtime, RuntimeConfig};
 use zerorgb_transport::{read_smbios_dimms, PawnioSmbusBackend, SmbusBackend, SmbusBus};
 
 #[derive(Parser)]
-#[command(name = "ram_probe", about = "Probe and control DDR4/DDR5 RAM RGB via PawnIO SMBus")]
+#[command(
+    name = "ram_probe",
+    about = "Probe and control DDR4/DDR5 RAM RGB via PawnIO SMBus"
+)]
 struct Args {
     /// Only probe SMBIOS, SMBus controllers, SPD (read-only), and RAM RGB controllers; do not write colors.
     #[arg(long)]
@@ -63,7 +66,9 @@ fn init_log_file(path: Option<&PathBuf>) {
 }
 
 fn utc_now_iso() -> String {
-    let dur = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let dur = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
     let secs = dur.as_secs() as i64;
     let millis = dur.subsec_millis();
     let days = secs.div_euclid(86400);
@@ -263,7 +268,11 @@ fn main() {
                 if let Err(e) = drv.apply_hardware_mode(&z, &LightingMode::Static { color }) {
                     log_line(&format!("  {}#{z}: error: {e}", drv.info().id));
                 } else {
-                    log_line(&format!("  {}#{z}: applied {}", drv.info().id, color.to_hex()));
+                    log_line(&format!(
+                        "  {}#{z}: applied {}",
+                        drv.info().id,
+                        color.to_hex()
+                    ));
                 }
             }
             if let Err(e) = drv.flush_lighting() {
@@ -274,7 +283,8 @@ fn main() {
             if bus.info().is_dram_smbus() && !probe_spd_slots_readonly(bus.as_ref()).is_empty() {
                 for drv in &drivers {
                     if let Some(hex_addr) = drv.info().id.as_str().rsplit('/').next() {
-                        if let Ok(addr) = u8::from_str_radix(hex_addr.trim_start_matches("0x"), 16) {
+                        if let Ok(addr) = u8::from_str_radix(hex_addr.trim_start_matches("0x"), 16)
+                        {
                             verify_ene_readback(bus.as_ref(), addr, color);
                         }
                     }
@@ -420,7 +430,10 @@ fn run_diag(buses: &[std::sync::Arc<dyn SmbusBus>]) {
         for (i, b) in name.iter_mut().enumerate() {
             *b = ene_read_reg(bus, addr, 0x1000 + i as u16).unwrap_or(0xFF);
         }
-        println!("device_name (no delay): {:?}", String::from_utf8_lossy(&name));
+        println!(
+            "device_name (no delay): {:?}",
+            String::from_utf8_lossy(&name)
+        );
 
         // Test 1: write_block_data (0x03) without delay
         for led in 0..8u16 {

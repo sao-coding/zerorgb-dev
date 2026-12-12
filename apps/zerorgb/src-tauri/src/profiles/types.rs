@@ -72,6 +72,18 @@ pub struct ConfigFile {
     /// UI language tag chosen by the user (absent in files written before i18n).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locale: Option<String>,
+    /// External MQTT device configuration (password stored in Windows Credential Manager).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mqtt: Option<zerorgb_mqtt::MqttConfig>,
+    /// Local HTTP API settings (the token lives in Windows Credential Manager).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http_api: Option<zerorgb_http::HttpConfig>,
+    /// Only used when Credential Manager is unavailable; never exported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http_token: Option<String>,
+    /// OpenRGB SDK compatible server settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub openrgb: Option<zerorgb_openrgb::OpenRgbConfig>,
 }
 
 impl Default for ConfigFile {
@@ -82,6 +94,10 @@ impl Default for ConfigFile {
             active_profile: None,
             profiles: vec![],
             locale: None,
+            mqtt: None,
+            http_api: None,
+            http_token: None,
+            openrgb: None,
         }
     }
 }

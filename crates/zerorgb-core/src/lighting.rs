@@ -6,15 +6,26 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "mode", rename_all = "snake_case")]
 pub enum LightingMode {
     Off,
-    Static { color: Rgb },
-    Effect { effect: String, #[serde(default)] params: EffectParams },
+    Static {
+        color: Rgb,
+    },
+    Effect {
+        effect: String,
+        #[serde(default)]
+        params: EffectParams,
+    },
     /// Raw per-LED colors set by an API client; held until replaced.
-    Direct { colors: Vec<Rgb> },
+    Direct {
+        colors: Vec<Rgb>,
+    },
 }
 
 impl Default for LightingMode {
     fn default() -> Self {
-        LightingMode::Effect { effect: "rainbow_wave".into(), params: EffectParams::default() }
+        LightingMode::Effect {
+            effect: "rainbow_wave".into(),
+            params: EffectParams::default(),
+        }
     }
 }
 
@@ -42,7 +53,12 @@ fn d100() -> u8 {
 
 impl Default for EffectParams {
     fn default() -> Self {
-        Self { speed: 50, brightness: 100, colors: Vec::new(), reverse: false }
+        Self {
+            speed: 50,
+            brightness: 100,
+            colors: Vec::new(),
+            reverse: false,
+        }
     }
 }
 

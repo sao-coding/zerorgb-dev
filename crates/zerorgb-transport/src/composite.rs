@@ -2,7 +2,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use zerorgb_core::transport::{HidBackend, HidDevice, HidDeviceInfo, UsbBackend, UsbDevice, UsbDeviceInfo};
+use zerorgb_core::transport::{
+    HidBackend, HidDevice, HidDeviceInfo, UsbBackend, UsbDevice, UsbDeviceInfo,
+};
 use zerorgb_core::{Error, Result};
 
 /// Merges several USB backends; `open` is routed to the backend that enumerated the path.
@@ -13,7 +15,10 @@ pub struct CompositeUsbBackend {
 
 impl CompositeUsbBackend {
     pub fn new(backends: Vec<Arc<dyn UsbBackend>>) -> Self {
-        Self { backends, routes: Mutex::new(HashMap::new()) }
+        Self {
+            backends,
+            routes: Mutex::new(HashMap::new()),
+        }
     }
 }
 
@@ -230,10 +235,14 @@ mod tests {
         let b = Arc::new(VirtualUsbBackend::new());
         a.add_device(VirtualUsbSpec::new("a", 1, 1));
         let hb = b.add_device(VirtualUsbSpec::new("b", 2, 2));
-        let composite = CompositeUsbBackend::new(vec![a as Arc<dyn UsbBackend>, b as Arc<dyn UsbBackend>]);
+        let composite =
+            CompositeUsbBackend::new(vec![a as Arc<dyn UsbBackend>, b as Arc<dyn UsbBackend>]);
         let list = composite.enumerate().unwrap();
         assert_eq!(list.len(), 2);
-        let info_b = list.into_iter().find(|i| i.path == "virtual-usb:b").unwrap();
+        let info_b = list
+            .into_iter()
+            .find(|i| i.path == "virtual-usb:b")
+            .unwrap();
         let mut dev = composite.open(&info_b, 0).unwrap();
         dev.write_endpoint(0x01, &[7], 10).unwrap();
         assert_eq!(hb.writes(0x01), vec![vec![7]]);

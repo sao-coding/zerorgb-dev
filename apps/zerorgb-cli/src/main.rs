@@ -7,9 +7,7 @@ use comfy_table::{presets, Table};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use zerorgb_api::wire::PIPE_NAME;
-use zerorgb_api::{
-    ApiError, Command, DeviceSnapshot, ErrorCode, Event, Query, Response, Target,
-};
+use zerorgb_api::{ApiError, Command, DeviceSnapshot, ErrorCode, Event, Query, Response, Target};
 use zerorgb_core::display::{DisplayInfo, DisplayMode, DisplayState, FitMode};
 use zerorgb_core::fan::FanPolicy;
 use zerorgb_core::lighting::{EffectDescriptor, EffectParams, LightingMode};
@@ -18,7 +16,11 @@ use zerorgb_core::{DeviceId, Rgb};
 use zerorgb_pipe::{PipeClient, CLI_CLIENT_NAME};
 
 #[derive(Parser)]
-#[command(name = "zerorgb", version, about = "Control a running zerorgb instance")]
+#[command(
+    name = "zerorgb",
+    version,
+    about = "Control a running zerorgb instance"
+)]
 struct Cli {
     /// Machine-readable JSON output.
     #[arg(long, global = true)]
@@ -224,7 +226,9 @@ impl From<FitArg> for FitMode {
 fn parse_rotation(s: &str) -> Result<u16, String> {
     match s.parse::<u16>() {
         Ok(r @ (0 | 90 | 180 | 270)) => Ok(r),
-        _ => Err(format!("invalid rotation {s:?} (expected 0, 90, 180 or 270)")),
+        _ => Err(format!(
+            "invalid rotation {s:?} (expected 0, 90, 180 or 270)"
+        )),
     }
 }
 
@@ -279,12 +283,19 @@ async fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             let (code, kind, message) = match e {
-                CliError::NotRunning => (2, "not_running".to_owned(), "zerorgb is not running".to_owned()),
+                CliError::NotRunning => (
+                    2,
+                    "not_running".to_owned(),
+                    "zerorgb is not running".to_owned(),
+                ),
                 CliError::Io(e) => (2, "io".to_owned(), format!("connection error: {e}")),
                 CliError::Api(e) => (1, error_code_name(e.code), e.message),
             };
             if json {
-                println!("{}", serde_json::json!({ "error": { "code": kind, "message": message } }));
+                println!(
+                    "{}",
+                    serde_json::json!({ "error": { "code": kind, "message": message } })
+                );
             } else {
                 eprintln!("error: {message}");
             }
@@ -294,16 +305,23 @@ async fn main() -> ExitCode {
 }
 
 fn error_code_name(code: ErrorCode) -> String {
-    serde_json::to_value(code).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_else(|| "internal".into())
+    serde_json::to_value(code)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_else(|| "internal".into())
 }
 
 async fn run(cli: Cli) -> CliResult<()> {
-    let mut client = PipeClient::connect(&cli.pipe, CLI_CLIENT_NAME).await.map_err(|_| CliError::NotRunning)?;
+    let mut client = PipeClient::connect(&cli.pipe, CLI_CLIENT_NAME)
+        .await
+        .map_err(|_| CliError::NotRunning)?;
     let json = cli.json;
     match cli.cmd {
         Cmd::Status => {
             let r = query(&mut client, Query::Status).await?;
-            let Response::Status(s) = &r else { return unexpected(&r) };
+            let Response::Status(s) = &r else {
+                return unexpected(&r);
+            };
             if json {
                 return print_json(&s);
             }
@@ -326,7 +344,9 @@ async fn run(cli: Cli) -> CliResult<()> {
         }
         Cmd::Effects => {
             let r = query(&mut client, Query::Effects).await?;
-            let Response::Effects(list) = &r else { return unexpected(&r) };
+            let Response::Effects(list) = &r else {
+                return unexpected(&r);
+            };
             let devs = devices(&mut client).await?;
             let hardware = hardware_effects(&devs);
             if json {
@@ -334,37 +354,63 @@ async fn run(cli: Cli) -> CliResult<()> {
             }
             let mut t = table(&["ID", "NAME", "COLORS", "SPEED"]);
             for e in list {
-                t.add_row(vec![e.id.clone(), e.name.clone(), e.color_count.to_string(), yes_no(e.uses_speed)]);
+                t.add_row(vec![
+                    e.id.clone(),
+                    e.name.clone(),
+                    e.color_count.to_string(),
+                    yes_no(e.uses_speed),
+                ]);
             }
             println!("{t}");
             if !hardware.is_empty() {
                 let mut hw = table(&["TARGET", "ID", "NAME", "COLORS", "SPEED"]);
                 for (target, e) in &hardware {
-                    hw.add_row(vec![target.clone(), e.id.clone(), e.name.clone(), e.color_count.to_string(), yes_no(e.uses_speed)]);
+                    hw.add_row(vec![
+                        target.clone(),
+                        e.id.clone(),
+                        e.name.clone(),
+                        e.color_count.to_string(),
+                        yes_no(e.uses_speed),
+                    ]);
                 }
-                println!("
+                println!(
+                    "
 Hardware effects (run by the device itself):
-{hw}");
+{hw}"
+                );
             }
             Ok(())
         }
         Cmd::Plugins => {
             let r = query(&mut client, Query::Plugins).await?;
-            let Response::Plugins(list) = &r else { return unexpected(&r) };
+            let Response::Plugins(list) = &r else {
+                return unexpected(&r);
+            };
             if json {
                 return print_json(list);
             }
             let mut t = table(&["ID", "NAME", "VERSION", "STATUS", "PATH"]);
             for p in list {
-                let status = p.error.as_deref().map_or("ok".to_owned(), |e| format!("error: {e}"));
-                t.add_row(vec![p.id.clone(), p.name.clone(), p.version.clone(), status, p.path.clone()]);
+                let status = p
+                    .error
+                    .as_deref()
+                    .map_or("ok".to_owned(), |e| format!("error: {e}"));
+                t.add_row(vec![
+                    p.id.clone(),
+                    p.name.clone(),
+                    p.version.clone(),
+                    status,
+                    p.path.clone(),
+                ]);
             }
             println!("{t}");
             Ok(())
         }
         Cmd::Sensors => {
             let r = query(&mut client, Query::Sensors).await?;
-            let Response::Sensors(list) = &r else { return unexpected(&r) };
+            let Response::Sensors(list) = &r else {
+                return unexpected(&r);
+            };
             if json {
                 return print_json(list);
             }
@@ -380,7 +426,12 @@ Hardware effects (run by the device itself):
                     U::Megabytes => " MB",
                     U::Other => "",
                 };
-                t.add_row(vec![s.key.clone(), s.label.clone(), format!("{:.1}{unit}", s.value), s.source.clone()]);
+                t.add_row(vec![
+                    s.key.clone(),
+                    s.label.clone(),
+                    format!("{:.1}{unit}", s.value),
+                    s.source.clone(),
+                ]);
             }
             println!("{t}");
             Ok(())
@@ -403,25 +454,62 @@ Hardware effects (run by the device itself):
                 }
                 (None, None) => unreachable!("clap requires --color or --effect"),
             };
-            exec(&mut client, Command::SetLighting { target, mode, ttl_secs: a.ttl }, json).await
+            exec(
+                &mut client,
+                Command::SetLighting {
+                    target,
+                    mode,
+                    ttl_secs: a.ttl,
+                },
+                json,
+            )
+            .await
         }
         Cmd::Light(LightCmd::Off { target, ttl }) => {
             let target = resolve_target(&mut client, &target).await?;
-            exec(&mut client, Command::SetLighting { target, mode: LightingMode::Off, ttl_secs: ttl }, json).await
+            exec(
+                &mut client,
+                Command::SetLighting {
+                    target,
+                    mode: LightingMode::Off,
+                    ttl_secs: ttl,
+                },
+                json,
+            )
+            .await
         }
-        Cmd::Fan(FanCmd::Set { device, channel, percent, hardware, ttl }) => {
+        Cmd::Fan(FanCmd::Set {
+            device,
+            channel,
+            percent,
+            hardware,
+            ttl,
+        }) => {
             let devs = devices(&mut client).await?;
             let device = resolve_device(&devs, &device)?;
             let policy = match (percent, hardware) {
                 (Some(p), _) => FanPolicy::Fixed { percent: p },
                 _ => FanPolicy::Hardware,
             };
-            exec(&mut client, Command::SetFanPolicy { device, channel, policy, ttl_secs: ttl }, json).await
+            exec(
+                &mut client,
+                Command::SetFanPolicy {
+                    device,
+                    channel,
+                    policy,
+                    ttl_secs: ttl,
+                },
+                json,
+            )
+            .await
         }
         Cmd::Settings { device, action } => {
             let devs = devices(&mut client).await?;
             let id = resolve_device(&devs, &device)?;
-            let snap = devs.iter().find(|d| d.info.id == id).ok_or_else(|| ApiError::new(ErrorCode::NotFound, "device vanished"))?;
+            let snap = devs
+                .iter()
+                .find(|d| d.info.id == id)
+                .ok_or_else(|| ApiError::new(ErrorCode::NotFound, "device vanished"))?;
             match action {
                 None => {
                     if json {
@@ -432,10 +520,18 @@ Hardware effects (run by the device itself):
                 }
                 Some(SettingsCmd::Set { assignments, reset }) => {
                     if assignments.is_empty() && reset.is_empty() {
-                        return Err(ApiError::new(ErrorCode::InvalidArgument, "nothing to do: give KEY=VALUE pairs and/or --reset KEY").into());
+                        return Err(ApiError::new(
+                            ErrorCode::InvalidArgument,
+                            "nothing to do: give KEY=VALUE pairs and/or --reset KEY",
+                        )
+                        .into());
                     }
                     let values = parse_assignments(&snap.info.settings, &assignments)?;
-                    let cmd = Command::SetDeviceSettings { device: id, values, reset };
+                    let cmd = Command::SetDeviceSettings {
+                        device: id,
+                        values,
+                        reset,
+                    };
                     if !json {
                         eprintln!("note: the device is re-initialized to apply the settings");
                     }
@@ -454,38 +550,102 @@ Hardware effects (run by the device itself):
                 .unwrap_or_default();
             let mode = match a.action {
                 DisplayAction::Image { path, fit } => {
-                    let path = std::path::absolute(&path).map_err(|e| ApiError::new(ErrorCode::InvalidArgument, format!("{}: {e}", path.display())))?;
+                    let path = std::path::absolute(&path).map_err(|e| {
+                        ApiError::new(
+                            ErrorCode::InvalidArgument,
+                            format!("{}: {e}", path.display()),
+                        )
+                    })?;
                     if !path.is_file() {
-                        return Err(ApiError::new(ErrorCode::NotFound, format!("no such file: {}", path.display())).into());
+                        return Err(ApiError::new(
+                            ErrorCode::NotFound,
+                            format!("no such file: {}", path.display()),
+                        )
+                        .into());
                     }
-                    DisplayMode::Media { path: path.display().to_string(), fit: fit.into() }
+                    DisplayMode::Media {
+                        path: path.display().to_string(),
+                        fit: fit.into(),
+                    }
                 }
                 DisplayAction::Color { color } => DisplayMode::Color { color },
-                DisplayAction::Gauge { sensor, style, label, min, max, accent, bg, background } => {
+                DisplayAction::Gauge {
+                    sensor,
+                    style,
+                    label,
+                    min,
+                    max,
+                    accent,
+                    bg,
+                    background,
+                } => {
                     let background = match background {
                         Some(p) => {
-                            let p = std::path::absolute(&p).map_err(|e| ApiError::new(ErrorCode::InvalidArgument, format!("{}: {e}", p.display())))?;
+                            let p = std::path::absolute(&p).map_err(|e| {
+                                ApiError::new(
+                                    ErrorCode::InvalidArgument,
+                                    format!("{}: {e}", p.display()),
+                                )
+                            })?;
                             if !p.is_file() {
-                                return Err(ApiError::new(ErrorCode::NotFound, format!("no such file: {}", p.display())).into());
+                                return Err(ApiError::new(
+                                    ErrorCode::NotFound,
+                                    format!("no such file: {}", p.display()),
+                                )
+                                .into());
                             }
                             Some(p.display().to_string())
                         }
                         None => None,
                     };
-                    DisplayMode::Gauge { style, sensor, label, min, max, accent, background_color: bg, background, accent_end: None, text_color: Rgb::WHITE, sublabel: None }
+                    DisplayMode::Gauge {
+                        style,
+                        sensor,
+                        label,
+                        min,
+                        max,
+                        accent,
+                        background_color: bg,
+                        background,
+                        accent_end: None,
+                        text_color: Rgb::WHITE,
+                        sublabel: None,
+                    }
                 }
-                DisplayAction::Panel { layout, sensors, accent, bg, background } => {
+                DisplayAction::Panel {
+                    layout,
+                    sensors,
+                    accent,
+                    bg,
+                    background,
+                } => {
                     let background = match background {
                         Some(p) => {
-                            let p = std::path::absolute(&p).map_err(|e| ApiError::new(ErrorCode::InvalidArgument, format!("{}: {e}", p.display())))?;
+                            let p = std::path::absolute(&p).map_err(|e| {
+                                ApiError::new(
+                                    ErrorCode::InvalidArgument,
+                                    format!("{}: {e}", p.display()),
+                                )
+                            })?;
                             if !p.is_file() {
-                                return Err(ApiError::new(ErrorCode::NotFound, format!("no such file: {}", p.display())).into());
+                                return Err(ApiError::new(
+                                    ErrorCode::NotFound,
+                                    format!("no such file: {}", p.display()),
+                                )
+                                .into());
                             }
                             Some(p.display().to_string())
                         }
                         None => None,
                     };
-                    DisplayMode::Panel { layout, sensors, accent, background_color: bg, background, widgets: Vec::new() }
+                    DisplayMode::Panel {
+                        layout,
+                        sensors,
+                        accent,
+                        background_color: bg,
+                        background,
+                        widgets: Vec::new(),
+                    }
                 }
                 DisplayAction::Off => DisplayMode::Off,
             };
@@ -494,7 +654,17 @@ Hardware effects (run by the device itself):
                 brightness: a.brightness.unwrap_or(current.brightness),
                 rotation: a.rotate.unwrap_or(current.rotation),
             };
-            exec(&mut client, Command::SetDisplay { device, display, state, ttl_secs: a.ttl }, json).await
+            exec(
+                &mut client,
+                Command::SetDisplay {
+                    device,
+                    display,
+                    state,
+                    ttl_secs: a.ttl,
+                },
+                json,
+            )
+            .await
         }
         Cmd::Clear { target } => {
             let target = match target {
@@ -545,7 +715,11 @@ fn unexpected<T>(r: &Response) -> CliResult<T> {
 }
 
 fn print_json<T: serde::Serialize + ?Sized>(v: &T) -> CliResult<()> {
-    println!("{}", serde_json::to_string_pretty(v).map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?);
+    println!(
+        "{}",
+        serde_json::to_string_pretty(v)
+            .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?
+    );
     Ok(())
 }
 
@@ -554,13 +728,20 @@ fn resolve_device(devs: &[DeviceSnapshot], s: &str) -> CliResult<DeviceId> {
     if let Some(d) = devs.iter().find(|d| d.info.id.as_str() == s) {
         return Ok(d.info.id.clone());
     }
-    let matches: Vec<&DeviceSnapshot> = devs.iter().filter(|d| d.info.id.as_str().starts_with(s)).collect();
+    let matches: Vec<&DeviceSnapshot> = devs
+        .iter()
+        .filter(|d| d.info.id.as_str().starts_with(s))
+        .collect();
     match matches.as_slice() {
         [one] => Ok(one.info.id.clone()),
         [] => Err(ApiError::new(ErrorCode::NotFound, format!("no device matches {s:?}")).into()),
         many => {
             let ids: Vec<&str> = many.iter().map(|d| d.info.id.as_str()).collect();
-            Err(ApiError::new(ErrorCode::InvalidArgument, format!("{s:?} is ambiguous: {}", ids.join(", "))).into())
+            Err(ApiError::new(
+                ErrorCode::InvalidArgument,
+                format!("{s:?} is ambiguous: {}", ids.join(", ")),
+            )
+            .into())
         }
     }
 }
@@ -577,7 +758,10 @@ fn parse_target(devs: &[DeviceSnapshot], s: &str) -> CliResult<Target> {
     }
     if let Some((dev, zone)) = s.rsplit_once('#') {
         if let Ok(device) = resolve_device(devs, dev) {
-            return Ok(Target::Zone { device, zone: zone.to_owned() });
+            return Ok(Target::Zone {
+                device,
+                zone: zone.to_owned(),
+            });
         }
     }
     whole.map(|device| Target::Device { device })
@@ -602,8 +786,17 @@ fn parse_display_target(devs: &[DeviceSnapshot], s: &str) -> CliResult<(DeviceId
                 return Ok((id, display.to_owned()));
             }
             if devs.iter().all(|d| !d.info.id.as_str().starts_with(s)) {
-                let known: Vec<&str> = snap.map(|d| d.info.displays.iter().map(|x| x.id.as_str()).collect()).unwrap_or_default();
-                return Err(ApiError::new(ErrorCode::NotFound, format!("{id} has no display {display:?} (it has: {})", known.join(", "))).into());
+                let known: Vec<&str> = snap
+                    .map(|d| d.info.displays.iter().map(|x| x.id.as_str()).collect())
+                    .unwrap_or_default();
+                return Err(ApiError::new(
+                    ErrorCode::NotFound,
+                    format!(
+                        "{id} has no display {display:?} (it has: {})",
+                        known.join(", ")
+                    ),
+                )
+                .into());
             }
         }
     }
@@ -611,42 +804,72 @@ fn parse_display_target(devs: &[DeviceSnapshot], s: &str) -> CliResult<(DeviceId
     let snap = devs.iter().find(|d| d.info.id == id);
     match snap.map(|d| d.info.displays.as_slice()) {
         Some([only]) => Ok((id, only.id.clone())),
-        Some([]) | None => Err(ApiError::new(ErrorCode::NotFound, format!("{id} has no displays")).into()),
+        Some([]) | None => {
+            Err(ApiError::new(ErrorCode::NotFound, format!("{id} has no displays")).into())
+        }
         Some(many) => {
             let ids: Vec<&str> = many.iter().map(|d| d.id.as_str()).collect();
-            Err(ApiError::new(ErrorCode::InvalidArgument, format!("{id} has several displays, use <device>#<display> ({})", ids.join(", "))).into())
+            Err(ApiError::new(
+                ErrorCode::InvalidArgument,
+                format!(
+                    "{id} has several displays, use <device>#<display> ({})",
+                    ids.join(", ")
+                ),
+            )
+            .into())
         }
     }
 }
 
 /// Parse `key=value` pairs against the device's descriptors.
-fn parse_assignments(descriptors: &[SettingDescriptor], assignments: &[String]) -> CliResult<DeviceSettings> {
+fn parse_assignments(
+    descriptors: &[SettingDescriptor],
+    assignments: &[String],
+) -> CliResult<DeviceSettings> {
     let invalid = |m: String| CliError::Api(ApiError::new(ErrorCode::InvalidArgument, m));
     let mut out = DeviceSettings::new();
     for a in assignments {
-        let (key, raw) = a.split_once('=').ok_or_else(|| invalid(format!("{a:?}: expected KEY=VALUE")))?;
+        let (key, raw) = a
+            .split_once('=')
+            .ok_or_else(|| invalid(format!("{a:?}: expected KEY=VALUE")))?;
         let d = descriptors.iter().find(|d| d.key == key).ok_or_else(|| {
             let keys: Vec<&str> = descriptors.iter().map(|d| d.key.as_str()).collect();
-            invalid(format!("unknown setting {key:?} (available: {})", keys.join(", ")))
+            invalid(format!(
+                "unknown setting {key:?} (available: {})",
+                keys.join(", ")
+            ))
         })?;
-        let value = match &d.kind {
-            SettingKind::Bool => match raw.to_ascii_lowercase().as_str() {
-                "true" | "on" | "yes" | "1" => SettingValue::Bool(true),
-                "false" | "off" | "no" | "0" => SettingValue::Bool(false),
-                _ => return Err(invalid(format!("{key}: expected true or false, got {raw:?}"))),
-            },
-            SettingKind::Int { .. } => SettingValue::Int(raw.trim().parse().map_err(|_| invalid(format!("{key}: expected a whole number, got {raw:?}")))?),
-            SettingKind::Choice { options } => {
-                let hit = options.iter().find(|o| o.value == raw).or_else(|| options.iter().find(|o| o.name.eq_ignore_ascii_case(raw)));
-                match hit {
-                    Some(o) => SettingValue::Text(o.value.clone()),
-                    None => {
-                        let all: Vec<&str> = options.iter().map(|o| o.value.as_str()).collect();
-                        return Err(invalid(format!("{key}: expected one of {}, got {raw:?}", all.join(", "))));
+        let value =
+            match &d.kind {
+                SettingKind::Bool => match raw.to_ascii_lowercase().as_str() {
+                    "true" | "on" | "yes" | "1" => SettingValue::Bool(true),
+                    "false" | "off" | "no" | "0" => SettingValue::Bool(false),
+                    _ => {
+                        return Err(invalid(format!(
+                            "{key}: expected true or false, got {raw:?}"
+                        )))
+                    }
+                },
+                SettingKind::Int { .. } => SettingValue::Int(raw.trim().parse().map_err(|_| {
+                    invalid(format!("{key}: expected a whole number, got {raw:?}"))
+                })?),
+                SettingKind::Choice { options } => {
+                    let hit = options
+                        .iter()
+                        .find(|o| o.value == raw)
+                        .or_else(|| options.iter().find(|o| o.name.eq_ignore_ascii_case(raw)));
+                    match hit {
+                        Some(o) => SettingValue::Text(o.value.clone()),
+                        None => {
+                            let all: Vec<&str> = options.iter().map(|o| o.value.as_str()).collect();
+                            return Err(invalid(format!(
+                                "{key}: expected one of {}, got {raw:?}",
+                                all.join(", ")
+                            )));
+                        }
                     }
                 }
-            }
-        };
+            };
         d.validate(&value).map_err(invalid)?;
         out.insert(key.to_owned(), value);
     }
@@ -665,7 +888,14 @@ fn describe_setting_kind(k: &SettingKind) -> String {
     match k {
         SettingKind::Bool => "bool".into(),
         SettingKind::Int { min, max } => format!("int {min}..={max}"),
-        SettingKind::Choice { options } => format!("one of {}", options.iter().map(|o| o.value.as_str()).collect::<Vec<_>>().join("|")),
+        SettingKind::Choice { options } => format!(
+            "one of {}",
+            options
+                .iter()
+                .map(|o| o.value.as_str())
+                .collect::<Vec<_>>()
+                .join("|")
+        ),
     }
 }
 
@@ -677,8 +907,15 @@ fn settings_json(d: &DeviceSnapshot) -> serde_json::Value {
         .map(|s| {
             let mut v = serde_json::to_value(s).unwrap_or_default();
             if let Some(obj) = v.as_object_mut() {
-                obj.insert("value".into(), serde_json::to_value(d.settings.get(&s.key).unwrap_or(&s.default)).unwrap_or_default());
-                obj.insert("is_default".into(), (!d.settings.contains_key(&s.key)).into());
+                obj.insert(
+                    "value".into(),
+                    serde_json::to_value(d.settings.get(&s.key).unwrap_or(&s.default))
+                        .unwrap_or_default(),
+                );
+                obj.insert(
+                    "is_default".into(),
+                    (!d.settings.contains_key(&s.key)).into(),
+                );
             }
             v
         })
@@ -701,13 +938,21 @@ fn print_settings(d: &DeviceSnapshot) {
             s.key.clone(),
             s.name.clone(),
             describe_setting_kind(&s.kind),
-            if is_default { format!("{value} (default)") } else { value },
+            if is_default {
+                format!("{value} (default)")
+            } else {
+                value
+            },
             describe_setting_value(&s.default),
         ]);
     }
     println!("{t}");
     for s in d.info.settings.iter().filter(|s| s.description.is_some()) {
-        println!("{}: {}", s.key, s.description.as_deref().unwrap_or_default());
+        println!(
+            "{}: {}",
+            s.key,
+            s.description.as_deref().unwrap_or_default()
+        );
     }
 }
 
@@ -715,9 +960,13 @@ fn describe_display_mode(m: &DisplayMode) -> String {
     match m {
         DisplayMode::Off => "off".into(),
         DisplayMode::Color { color } => format!("color {}", color.to_hex()),
-        DisplayMode::Media { path, fit } => format!("media {path} ({})", format!("{fit:?}").to_lowercase()),
+        DisplayMode::Media { path, fit } => {
+            format!("media {path} ({})", format!("{fit:?}").to_lowercase())
+        }
         DisplayMode::Gauge { style, sensor, .. } => format!("gauge {style} {sensor}"),
-        DisplayMode::Panel { layout, sensors, .. } => format!("panel {layout} {}", sensors.join(",")),
+        DisplayMode::Panel {
+            layout, sensors, ..
+        } => format!("panel {layout} {}", sensors.join(",")),
     }
 }
 
@@ -741,7 +990,9 @@ fn hardware_effects(devs: &[DeviceSnapshot]) -> Vec<(String, EffectDescriptor)> 
     devs.iter()
         .flat_map(|d| {
             d.info.zones.iter().flat_map(move |z| {
-                z.hardware_effects.iter().map(move |e| (format!("{}#{}", d.info.id, z.id), e.clone()))
+                z.hardware_effects
+                    .iter()
+                    .map(move |e| (format!("{}#{}", d.info.id, z.id), e.clone()))
             })
         })
         .collect()
@@ -749,8 +1000,14 @@ fn hardware_effects(devs: &[DeviceSnapshot]) -> Vec<(String, EffectDescriptor)> 
 
 /// `--json` output: the built-in effect descriptors, followed by hardware effects which carry an
 /// extra `target` field (`<device>#<zone>`).
-fn effects_json(builtin: &[EffectDescriptor], hardware: &[(String, EffectDescriptor)]) -> Vec<serde_json::Value> {
-    let mut out: Vec<serde_json::Value> = builtin.iter().filter_map(|e| serde_json::to_value(e).ok()).collect();
+fn effects_json(
+    builtin: &[EffectDescriptor],
+    hardware: &[(String, EffectDescriptor)],
+) -> Vec<serde_json::Value> {
+    let mut out: Vec<serde_json::Value> = builtin
+        .iter()
+        .filter_map(|e| serde_json::to_value(e).ok())
+        .collect();
     for (target, e) in hardware {
         if let Ok(mut v) = serde_json::to_value(e) {
             if let Some(obj) = v.as_object_mut() {
@@ -831,7 +1088,14 @@ fn print_devices(devs: &[DeviceSnapshot]) {
         println!("\n{zones}");
     }
 
-    let mut screens = table(&["TARGET", "PANEL", "MODE", "BRIGHTNESS", "ROTATION", "OVERRIDE"]);
+    let mut screens = table(&[
+        "TARGET",
+        "PANEL",
+        "MODE",
+        "BRIGHTNESS",
+        "ROTATION",
+        "OVERRIDE",
+    ]);
     let mut any_screen = false;
     for d in devs {
         for s in &d.info.displays {
@@ -841,7 +1105,11 @@ fn print_devices(devs: &[DeviceSnapshot]) {
                 format!("{}#{}", d.info.id, s.id),
                 describe_display(s),
                 st.map_or("-".into(), |x| describe_display_mode(&x.state.mode)),
-                if s.has_brightness { st.map_or("-".into(), |x| format!("{}%", x.state.brightness)) } else { "-".into() },
+                if s.has_brightness {
+                    st.map_or("-".into(), |x| format!("{}%", x.state.brightness))
+                } else {
+                    "-".into()
+                },
                 st.map_or("-".into(), |x| format!("{}", x.state.rotation)),
                 yes_no(st.is_some_and(|x| x.overridden)),
             ]);
@@ -851,7 +1119,9 @@ fn print_devices(devs: &[DeviceSnapshot]) {
         println!("\n{screens}");
     }
 
-    let mut fans = table(&["DEVICE", "CHANNEL", "POLICY", "DUTY", "RPM", "OVERRIDE", "REASON"]);
+    let mut fans = table(&[
+        "DEVICE", "CHANNEL", "POLICY", "DUTY", "RPM", "OVERRIDE", "REASON",
+    ]);
     let mut any_fan = false;
     for d in devs {
         for c in &d.info.fans {
@@ -861,7 +1131,8 @@ fn print_devices(devs: &[DeviceSnapshot]) {
                 d.info.id.to_string(),
                 c.id.clone(),
                 st.map_or("-".into(), |s| describe_policy(&s.policy)),
-                st.and_then(|s| s.percent).map_or("-".into(), |p| format!("{p}%")),
+                st.and_then(|s| s.percent)
+                    .map_or("-".into(), |p| format!("{p}%")),
                 st.and_then(|s| s.rpm).map_or("-".into(), |r| r.to_string()),
                 yes_no(st.is_some_and(|s| s.overridden)),
                 st.and_then(|s| s.reason.clone()).unwrap_or_default(),
@@ -881,10 +1152,21 @@ fn describe_event(ev: &Event) -> String {
             let mut zones: Vec<String> = s
                 .lighting
                 .iter()
-                .map(|(z, st)| format!("{z}={}{}", describe_mode(&st.mode), if st.overridden { " (override)" } else { "" }))
+                .map(|(z, st)| {
+                    format!(
+                        "{z}={}{}",
+                        describe_mode(&st.mode),
+                        if st.overridden { " (override)" } else { "" }
+                    )
+                })
                 .collect();
             zones.sort();
-            format!("state changed   {} [{}] {}", s.info.id, status_text(&s.status), zones.join("; "))
+            format!(
+                "state changed   {} [{}] {}",
+                s.info.id,
+                status_text(&s.status),
+                zones.join("; ")
+            )
         }
         Event::FanTelemetry { device, channels } => {
             let mut parts: Vec<String> = channels
@@ -936,42 +1218,84 @@ mod tests {
 
     #[test]
     fn targets_resolve_with_prefixes_and_zones() {
-        let devs = vec![dev("lianli/ABC"), dev("lianli/ABD"), dev(r"asus/\\?\hid#vid_0b05#1")];
+        let devs = vec![
+            dev("lianli/ABC"),
+            dev("lianli/ABD"),
+            dev(r"asus/\\?\hid#vid_0b05#1"),
+        ];
         assert_eq!(parse_target(&devs, "all").ok(), Some(Target::All));
         assert_eq!(
             parse_target(&devs, "lianli/ABC").ok(),
-            Some(Target::Device { device: DeviceId("lianli/ABC".into()) })
+            Some(Target::Device {
+                device: DeviceId("lianli/ABC".into())
+            })
         );
         assert_eq!(
             parse_target(&devs, "lianli/ABC#port1").ok(),
-            Some(Target::Zone { device: DeviceId("lianli/ABC".into()), zone: "port1".into() })
+            Some(Target::Zone {
+                device: DeviceId("lianli/ABC".into()),
+                zone: "port1".into()
+            })
         );
         // Prefix containing '#' that belongs to the id itself.
         assert_eq!(
             parse_target(&devs, r"asus/\\?\hid#vid").ok(),
-            Some(Target::Device { device: DeviceId(r"asus/\\?\hid#vid_0b05#1".into()) })
+            Some(Target::Device {
+                device: DeviceId(r"asus/\\?\hid#vid_0b05#1".into())
+            })
         );
         assert_eq!(
             parse_target(&devs, "asus#z").ok(),
-            Some(Target::Zone { device: DeviceId(r"asus/\\?\hid#vid_0b05#1".into()), zone: "z".into() })
+            Some(Target::Zone {
+                device: DeviceId(r"asus/\\?\hid#vid_0b05#1".into()),
+                zone: "z".into()
+            })
         );
-        assert!(matches!(parse_target(&devs, "lianli/AB"), Err(CliError::Api(e)) if e.code == ErrorCode::InvalidArgument));
-        assert!(matches!(parse_target(&devs, "nope"), Err(CliError::Api(e)) if e.code == ErrorCode::NotFound));
+        assert!(
+            matches!(parse_target(&devs, "lianli/AB"), Err(CliError::Api(e)) if e.code == ErrorCode::InvalidArgument)
+        );
+        assert!(
+            matches!(parse_target(&devs, "nope"), Err(CliError::Api(e)) if e.code == ErrorCode::NotFound)
+        );
     }
 
     #[test]
     fn hardware_effects_are_listed_per_zone() {
         use zerorgb_core::ZoneInfo;
         let mut d = dev("p/one");
-        let fx = EffectDescriptor { id: "hw:rainbow".into(), name: "Rainbow".into(), color_count: 0, uses_speed: true };
+        let fx = EffectDescriptor {
+            id: "hw:rainbow".into(),
+            name: "Rainbow".into(),
+            color_count: 0,
+            uses_speed: true,
+        };
         d.info.zones = vec![
-            ZoneInfo { id: "ring".into(), name: "Ring".into(), led_count: 4, kind: Default::default(), hardware_effects: vec![fx.clone()], animation_upload: None },
-            ZoneInfo { id: "plain".into(), name: "Plain".into(), led_count: 1, kind: Default::default(), hardware_effects: vec![], animation_upload: None },
+            ZoneInfo {
+                id: "ring".into(),
+                name: "Ring".into(),
+                led_count: 4,
+                kind: Default::default(),
+                hardware_effects: vec![fx.clone()],
+                animation_upload: None,
+            },
+            ZoneInfo {
+                id: "plain".into(),
+                name: "Plain".into(),
+                led_count: 1,
+                kind: Default::default(),
+                hardware_effects: vec![],
+                animation_upload: None,
+            },
         ];
         let hw = hardware_effects(&[d]);
         assert_eq!(hw.len(), 1);
         assert_eq!(hw[0].0, "p/one#ring");
-        let builtin = vec![EffectDescriptor { id: "static".into(), name: "Static".into(), color_count: 1, uses_speed: false }];
+        let builtin = vec![EffectDescriptor {
+            id: "static".into(),
+            name: "Static".into(),
+            color_count: 1,
+            uses_speed: false,
+        }];
         let json = effects_json(&builtin, &hw);
         assert_eq!(json.len(), 2);
         assert!(json[0].get("target").is_none());
@@ -1002,39 +1326,97 @@ mod tests {
 
     #[test]
     fn display_targets_resolve() {
-        let devs = vec![screen_dev("p/one", &["lcd", "side"]), screen_dev("p/two", &["lcd"]), screen_dev(r"q/hid#1", &["a"]), dev("p/none")];
+        let devs = vec![
+            screen_dev("p/one", &["lcd", "side"]),
+            screen_dev("p/two", &["lcd"]),
+            screen_dev(r"q/hid#1", &["a"]),
+            dev("p/none"),
+        ];
         let ok = |s: &str| parse_display_target(&devs, s).ok().map(|(d, n)| (d.0, n));
         assert_eq!(ok("p/one#lcd"), Some(("p/one".into(), "lcd".into())));
         assert_eq!(ok("p/one#side"), Some(("p/one".into(), "side".into())));
-        assert_eq!(ok("p/two"), Some(("p/two".into(), "lcd".into())), "single screen needs no #display");
-        assert_eq!(ok(r"q/hid#1"), Some((r"q/hid#1".into(), "a".into())), "ids may contain #");
+        assert_eq!(
+            ok("p/two"),
+            Some(("p/two".into(), "lcd".into())),
+            "single screen needs no #display"
+        );
+        assert_eq!(
+            ok(r"q/hid#1"),
+            Some((r"q/hid#1".into(), "a".into())),
+            "ids may contain #"
+        );
         assert_eq!(ok(r"q/hid#1#a"), Some((r"q/hid#1".into(), "a".into())));
-        assert!(matches!(parse_display_target(&devs, "p/one"), Err(CliError::Api(e)) if e.code == ErrorCode::InvalidArgument));
-        assert!(matches!(parse_display_target(&devs, "p/one#nope"), Err(CliError::Api(e)) if e.code == ErrorCode::NotFound));
-        assert!(matches!(parse_display_target(&devs, "p/none"), Err(CliError::Api(e)) if e.code == ErrorCode::NotFound));
+        assert!(
+            matches!(parse_display_target(&devs, "p/one"), Err(CliError::Api(e)) if e.code == ErrorCode::InvalidArgument)
+        );
+        assert!(
+            matches!(parse_display_target(&devs, "p/one#nope"), Err(CliError::Api(e)) if e.code == ErrorCode::NotFound)
+        );
+        assert!(
+            matches!(parse_display_target(&devs, "p/none"), Err(CliError::Api(e)) if e.code == ErrorCode::NotFound)
+        );
     }
 
     #[test]
     fn setting_assignments_follow_descriptors() {
         use zerorgb_core::settings::SettingOption;
         let desc = vec![
-            SettingDescriptor { key: "leds".into(), name: "LEDs".into(), description: None, kind: SettingKind::Int { min: 1, max: 500 }, default: SettingValue::Int(60) },
-            SettingDescriptor { key: "on".into(), name: "On".into(), description: None, kind: SettingKind::Bool, default: SettingValue::Bool(true) },
+            SettingDescriptor {
+                key: "leds".into(),
+                name: "LEDs".into(),
+                description: None,
+                kind: SettingKind::Int { min: 1, max: 500 },
+                default: SettingValue::Int(60),
+            },
+            SettingDescriptor {
+                key: "on".into(),
+                name: "On".into(),
+                description: None,
+                kind: SettingKind::Bool,
+                default: SettingValue::Bool(true),
+            },
             SettingDescriptor {
                 key: "side".into(),
                 name: "Side".into(),
                 description: None,
-                kind: SettingKind::Choice { options: vec![SettingOption { value: "l".into(), name: "Left".into() }, SettingOption { value: "r".into(), name: "Right".into() }] },
+                kind: SettingKind::Choice {
+                    options: vec![
+                        SettingOption {
+                            value: "l".into(),
+                            name: "Left".into(),
+                        },
+                        SettingOption {
+                            value: "r".into(),
+                            name: "Right".into(),
+                        },
+                    ],
+                },
                 default: SettingValue::Text("l".into()),
             },
         ];
         let args = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
-        let got = parse_assignments(&desc, &args(&["leds=120", "on=off", "side=Right"])).ok().unwrap();
+        let got = parse_assignments(&desc, &args(&["leds=120", "on=off", "side=Right"]))
+            .ok()
+            .unwrap();
         assert_eq!(got["leds"], SettingValue::Int(120));
         assert_eq!(got["on"], SettingValue::Bool(false));
-        assert_eq!(got["side"], SettingValue::Text("r".into()), "option names work too");
-        for bad in [&["leds=0"][..], &["leds=x"], &["on=maybe"], &["side=up"], &["nope=1"], &["leds"]] {
-            assert!(matches!(parse_assignments(&desc, &args(bad)), Err(CliError::Api(e)) if e.code == ErrorCode::InvalidArgument), "{bad:?}");
+        assert_eq!(
+            got["side"],
+            SettingValue::Text("r".into()),
+            "option names work too"
+        );
+        for bad in [
+            &["leds=0"][..],
+            &["leds=x"],
+            &["on=maybe"],
+            &["side=up"],
+            &["nope=1"],
+            &["leds"],
+        ] {
+            assert!(
+                matches!(parse_assignments(&desc, &args(bad)), Err(CliError::Api(e)) if e.code == ErrorCode::InvalidArgument),
+                "{bad:?}"
+            );
         }
     }
 
@@ -1043,18 +1425,94 @@ mod tests {
         use clap::CommandFactory;
         Cli::command().debug_assert();
         assert!(Cli::try_parse_from(["zerorgb", "light", "set", "all"]).is_err());
-        assert!(Cli::try_parse_from(["zerorgb", "light", "set", "all", "--color", "ff0000", "--speed", "3"]).is_err());
-        assert!(Cli::try_parse_from(["zerorgb", "--json", "light", "set", "all", "--effect", "breathing", "--colors", "ff0000,00ff00", "--ttl", "10"]).is_ok());
-        assert!(Cli::try_parse_from(["zerorgb", "fan", "set", "d", "c", "--percent", "40", "--hardware"]).is_err());
+        assert!(Cli::try_parse_from([
+            "zerorgb", "light", "set", "all", "--color", "ff0000", "--speed", "3"
+        ])
+        .is_err());
+        assert!(Cli::try_parse_from([
+            "zerorgb",
+            "--json",
+            "light",
+            "set",
+            "all",
+            "--effect",
+            "breathing",
+            "--colors",
+            "ff0000,00ff00",
+            "--ttl",
+            "10"
+        ])
+        .is_ok());
+        assert!(Cli::try_parse_from([
+            "zerorgb",
+            "fan",
+            "set",
+            "d",
+            "c",
+            "--percent",
+            "40",
+            "--hardware"
+        ])
+        .is_err());
         assert!(Cli::try_parse_from(["zerorgb", "fan", "set", "d", "c", "--hardware"]).is_ok());
-        assert!(Cli::try_parse_from(["zerorgb", "light", "set", "d#z", "--effect", "hw:rainbow", "--speed", "40"]).is_ok());
+        assert!(Cli::try_parse_from([
+            "zerorgb",
+            "light",
+            "set",
+            "d#z",
+            "--effect",
+            "hw:rainbow",
+            "--speed",
+            "40"
+        ])
+        .is_ok());
         assert!(Cli::try_parse_from(["zerorgb", "settings", "dev"]).is_ok());
-        assert!(Cli::try_parse_from(["zerorgb", "settings", "dev", "set", "a=1", "b=2", "--reset", "c", "--reset", "d"]).is_ok());
-        assert!(Cli::try_parse_from(["zerorgb", "display", "d#lcd", "image", "a.png", "--fit", "contain", "--rotate", "90", "--brightness", "70"]).is_ok());
-        assert!(Cli::try_parse_from(["zerorgb", "display", "d#lcd", "--brightness", "70", "color", "ff0000"]).is_ok());
+        assert!(Cli::try_parse_from([
+            "zerorgb", "settings", "dev", "set", "a=1", "b=2", "--reset", "c", "--reset", "d"
+        ])
+        .is_ok());
+        assert!(Cli::try_parse_from([
+            "zerorgb",
+            "display",
+            "d#lcd",
+            "image",
+            "a.png",
+            "--fit",
+            "contain",
+            "--rotate",
+            "90",
+            "--brightness",
+            "70"
+        ])
+        .is_ok());
+        assert!(Cli::try_parse_from([
+            "zerorgb",
+            "display",
+            "d#lcd",
+            "--brightness",
+            "70",
+            "color",
+            "ff0000"
+        ])
+        .is_ok());
         assert!(Cli::try_parse_from(["zerorgb", "display", "d#lcd", "off", "--ttl", "5"]).is_ok());
-        assert!(Cli::try_parse_from(["zerorgb", "display", "d#lcd", "image", "a.png", "--rotate", "45"]).is_err());
-        assert!(Cli::try_parse_from(["zerorgb", "display", "d#lcd", "image", "a.png", "--fit", "zoom"]).is_err());
-        assert!(Cli::try_parse_from(["zerorgb", "display", "d#lcd", "image", "a.png", "--brightness", "101"]).is_err());
+        assert!(Cli::try_parse_from([
+            "zerorgb", "display", "d#lcd", "image", "a.png", "--rotate", "45"
+        ])
+        .is_err());
+        assert!(Cli::try_parse_from([
+            "zerorgb", "display", "d#lcd", "image", "a.png", "--fit", "zoom"
+        ])
+        .is_err());
+        assert!(Cli::try_parse_from([
+            "zerorgb",
+            "display",
+            "d#lcd",
+            "image",
+            "a.png",
+            "--brightness",
+            "101"
+        ])
+        .is_err());
     }
 }

@@ -1,0 +1,29 @@
+[package]
+name = "zerorgb-http"
+description = "zerorgb native HTTP + WebSocket API (v1) on top of the control plane"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+zerorgb-api.workspace = true
+zerorgb-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio = { workspace = true, features = ["rt", "macros", "sync", "time", "net", "fs"] }
+axum = { version = "0.7", default-features = false, features = ["http1", "tokio", "ws", "query", "json"] }
+tower-http = { version = "0.6", default-features = false, features = ["cors"] }
+base64.workspace = true
+getrandom = "0.3"
+subtle = "2"
+hostname = "0.4"
+mdns-sd = "0.22"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+tokio-tungstenite = "0.24"
+futures-util = "0.3"
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

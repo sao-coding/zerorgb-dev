@@ -11,8 +11,8 @@ use image::imageops::FilterType;
 use image::RgbImage;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 use std::sync::Arc;
+use std::time::Duration;
 use tiny_skia::{Color, LineCap, LineJoin, Paint, Pixmap, Stroke};
 use zerorgb_core::display::{DisplayInfo, EncodedImage, GAUGE_STYLES};
 use zerorgb_core::sensor::SensorUnit;
@@ -54,7 +54,9 @@ impl GaugeParams {
         background: Option<&str>,
     ) -> Result<Self> {
         if !GAUGE_STYLES.contains(&style) {
-            return Err(RenderError::Invalid(format!("unknown gauge style {style:?}")));
+            return Err(RenderError::Invalid(format!(
+                "unknown gauge style {style:?}"
+            )));
         }
         if !(min.is_finite() && max.is_finite() && max > min) {
             return Err(RenderError::Invalid("gauge needs finite min < max".into()));
@@ -70,7 +72,9 @@ impl GaugeParams {
             max,
             accent,
             background_color,
-            background: background.filter(|b| !b.trim().is_empty()).map(PathBuf::from),
+            background: background
+                .filter(|b| !b.trim().is_empty())
+                .map(PathBuf::from),
             accent_end: derive_end(accent),
             text_color: Rgb::WHITE,
             sublabel: None,
@@ -78,12 +82,20 @@ impl GaugeParams {
     }
 
     /// Gradient end color, text color and sub label (`None` / blank keep the derived defaults).
-    pub fn with_look(mut self, accent_end: Option<Rgb>, text_color: Rgb, sublabel: Option<&str>) -> Self {
+    pub fn with_look(
+        mut self,
+        accent_end: Option<Rgb>,
+        text_color: Rgb,
+        sublabel: Option<&str>,
+    ) -> Self {
         if let Some(e) = accent_end {
             self.accent_end = e;
         }
         self.text_color = text_color;
-        self.sublabel = sublabel.map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+        self.sublabel = sublabel
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
         self
     }
 }
@@ -91,13 +103,26 @@ impl GaugeParams {
 /// Short uppercase label for a sensor key such as `gpu0:temp` -> `GPU`, `system:cpu.load` -> `CPU`.
 pub fn default_gauge_label(sensor: &str) -> String {
     let lower = sensor.to_ascii_lowercase();
-    for (needle, label) in [("gpu", "GPU"), ("cpu", "CPU"), ("ram", "RAM"), ("mem", "RAM"), ("pump", "PUMP"), ("fan", "FAN"), ("coolant", "COOLANT"), ("liquid", "LIQUID")] {
+    for (needle, label) in [
+        ("gpu", "GPU"),
+        ("cpu", "CPU"),
+        ("ram", "RAM"),
+        ("mem", "RAM"),
+        ("pump", "PUMP"),
+        ("fan", "FAN"),
+        ("coolant", "COOLANT"),
+        ("liquid", "LIQUID"),
+    ] {
         if lower.contains(needle) {
             return label.to_owned();
         }
     }
     let tail = lower.rsplit([':', '/', '.']).next().unwrap_or("");
-    tail.chars().filter(char::is_ascii_alphanumeric).take(8).collect::<String>().to_ascii_uppercase()
+    tail.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(8)
+        .collect::<String>()
+        .to_ascii_uppercase()
 }
 
 /// What a gauge frame depends on: the rounded value and the unit (`None` = no reading).
@@ -108,7 +133,10 @@ pub struct GaugeKey {
 }
 
 impl GaugeKey {
-    pub const NONE: GaugeKey = GaugeKey { bucket: None, unit: 0 };
+    pub const NONE: GaugeKey = GaugeKey {
+        bucket: None,
+        unit: 0,
+    };
 
     /// Quantize a sensor reading; non-finite values count as "no reading".
     pub fn from_reading(reading: Option<(f32, SensorUnit)>) -> Self {
@@ -165,7 +193,11 @@ pub type GaugeCache = FrameCache<(GaugeKey, usize)>;
 
 impl<K: std::hash::Hash + Eq + Clone> FrameCache<K> {
     pub fn new(cap: usize) -> Self {
-        Self { cap: cap.max(1), tick: 0, map: HashMap::new() }
+        Self {
+            cap: cap.max(1),
+            tick: 0,
+            map: HashMap::new(),
+        }
     }
 
     pub fn get(&mut self, key: &K) -> Option<Arc<EncodedImage>> {
@@ -180,7 +212,12 @@ impl<K: std::hash::Hash + Eq + Clone> FrameCache<K> {
     pub fn put(&mut self, key: K, frame: Arc<EncodedImage>) {
         self.tick += 1;
         if !self.map.contains_key(&key) && self.map.len() >= self.cap {
-            if let Some(oldest) = self.map.iter().min_by_key(|(_, e)| e.1).map(|(k, _)| k.clone()) {
+            if let Some(oldest) = self
+                .map
+                .iter()
+                .min_by_key(|(_, e)| e.1)
+                .map(|(k, _)| k.clone())
+            {
                 self.map.remove(&oldest);
             }
         }
@@ -213,15 +250,32 @@ pub(crate) struct Backdrop {
 
 impl Backdrop {
     /// `size` is the upright size the overlay is drawn at.
-    pub(crate) fn new(info: &DisplayInfo, size: (u32, u32), path: Option<&Path>, flat: Rgb) -> Result<Self> {
-        let blank = || Pixmap::new(size.0, size.1).ok_or_else(|| RenderError::Invalid("display has no size".into()));
+    pub(crate) fn new(
+        info: &DisplayInfo,
+        size: (u32, u32),
+        path: Option<&Path>,
+        flat: Rgb,
+    ) -> Result<Self> {
+        let blank = || {
+            Pixmap::new(size.0, size.1)
+                .ok_or_else(|| RenderError::Invalid("display has no size".into()))
+        };
         let Some(path) = path else {
             let mut pm = blank()?;
             pm.fill(color(flat, 255));
-            return Ok(Self { frames: vec![(pm, Duration::ZERO)] });
+            return Ok(Self {
+                frames: vec![(pm, Duration::ZERO)],
+            });
         };
         let dimmed = |src: RgbImage, filter: FilterType| -> Result<Pixmap> {
-            let fitted = fit_image(src, size.0, size.1, zerorgb_core::display::FitMode::Cover, 0, filter);
+            let fitted = fit_image(
+                src,
+                size.0,
+                size.1,
+                zerorgb_core::display::FitMode::Cover,
+                0,
+                filter,
+            );
             let mut pm = blank()?;
             let data = pm.data_mut();
             for (i, rgb) in fitted.pixels().enumerate() {
@@ -234,16 +288,27 @@ impl Backdrop {
         };
         // Pass 1: frame timing only (frames are dropped right away), so memory stays flat.
         let mut source = open_source(path)?;
-        let (first, d0) = source.next().ok_or_else(|| RenderError::Decode("image has no frames".into()))??;
-        let norm = |d: Duration| if d < crate::MIN_GIF_DELAY { crate::DEFAULT_GIF_DELAY } else { d };
+        let (first, d0) = source
+            .next()
+            .ok_or_else(|| RenderError::Decode("image has no frames".into()))??;
+        let norm = |d: Duration| {
+            if d < crate::MIN_GIF_DELAY {
+                crate::DEFAULT_GIF_DELAY
+            } else {
+                d
+            }
+        };
         let mut delays = vec![norm(d0)];
         for item in source {
             delays.push(norm(item?.1));
         }
         if delays.len() == 1 {
-            return Ok(Self { frames: vec![(dimmed(first, FilterType::Lanczos3)?, Duration::ZERO)] });
+            return Ok(Self {
+                frames: vec![(dimmed(first, FilterType::Lanczos3)?, Duration::ZERO)],
+            });
         }
-        let interval = Duration::from_secs_f64(1.0 / f64::from(info.max_fps.clamp(1, BACKGROUND_FPS)));
+        let interval =
+            Duration::from_secs_f64(1.0 / f64::from(info.max_fps.clamp(1, BACKGROUND_FPS)));
         let mut starts = Vec::with_capacity(delays.len());
         let mut t = Duration::ZERO;
         for d in &delays {
@@ -258,12 +323,16 @@ impl Backdrop {
                 keep.push(i);
             }
         }
-        let cap = MAX_BACKGROUND_FRAMES.min(BACKGROUND_BUDGET / (size.0 as usize * size.1 as usize * 4).max(1)).max(1);
+        let cap = MAX_BACKGROUND_FRAMES
+            .min(BACKGROUND_BUDGET / (size.0 as usize * size.1 as usize * 4).max(1))
+            .max(1);
         if keep.len() > cap {
             keep = (0..cap).map(|k| keep[k * keep.len() / cap]).collect();
         }
         if keep.len() == 1 {
-            return Ok(Self { frames: vec![(dimmed(first, FilterType::Lanczos3)?, Duration::ZERO)] });
+            return Ok(Self {
+                frames: vec![(dimmed(first, FilterType::Lanczos3)?, Duration::ZERO)],
+            });
         }
         // Pass 2: decode again and keep only the selected frames, scaled and dimmed.
         let mut frames = Vec::with_capacity(keep.len());
@@ -275,7 +344,10 @@ impl Backdrop {
             let (img, _) = item?;
             if i == keep[next] {
                 let end = keep.get(next + 1).map_or(total, |&n| starts[n]);
-                frames.push((dimmed(img, FilterType::Triangle)?, (end - starts[i]).max(interval)));
+                frames.push((
+                    dimmed(img, FilterType::Triangle)?,
+                    (end - starts[i]).max(interval),
+                ));
                 next += 1;
             }
         }
@@ -287,12 +359,22 @@ impl Backdrop {
 
     /// Single-frame backdrop for previews: the first frame of `path` (dimmed) or the flat color.
     pub(crate) fn still(size: (u32, u32), path: Option<&Path>, flat: Rgb) -> Result<Self> {
-        let mut pm = Pixmap::new(size.0, size.1).ok_or_else(|| RenderError::Invalid("display has no size".into()))?;
+        let mut pm = Pixmap::new(size.0, size.1)
+            .ok_or_else(|| RenderError::Invalid("display has no size".into()))?;
         match path {
             None => pm.fill(color(flat, 255)),
             Some(p) => {
-                let (src, _) = open_source(p)?.next().ok_or_else(|| RenderError::Decode("image has no frames".into()))??;
-                let fitted = fit_image(src, size.0, size.1, zerorgb_core::display::FitMode::Cover, 0, FilterType::Triangle);
+                let (src, _) = open_source(p)?
+                    .next()
+                    .ok_or_else(|| RenderError::Decode("image has no frames".into()))??;
+                let fitted = fit_image(
+                    src,
+                    size.0,
+                    size.1,
+                    zerorgb_core::display::FitMode::Cover,
+                    0,
+                    FilterType::Triangle,
+                );
                 let data = pm.data_mut();
                 for (i, rgb) in fitted.pixels().enumerate() {
                     for (c, v) in rgb.0.iter().enumerate() {
@@ -302,7 +384,9 @@ impl Backdrop {
                 }
             }
         }
-        Ok(Self { frames: vec![(pm, Duration::ZERO)] })
+        Ok(Self {
+            frames: vec![(pm, Duration::ZERO)],
+        })
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -321,8 +405,16 @@ impl Backdrop {
 /// Size of the upright picture for a panel, the user's rotation and the mounting offset.
 pub(crate) fn upright_size(info: &DisplayInfo, rotation: u16) -> (u32, u32) {
     let offset = info.rotation_offset % 360;
-    let (vw, vh) = if offset % 180 == 90 { (info.height, info.width) } else { (info.width, info.height) };
-    if rotation % 180 == 90 { (vh, vw) } else { (vw, vh) }
+    let (vw, vh) = if offset % 180 == 90 {
+        (info.height, info.width)
+    } else {
+        (info.width, info.height)
+    };
+    if rotation % 180 == 90 {
+        (vh, vw)
+    } else {
+        (vw, vh)
+    }
 }
 
 /// Pixmap -> upright RGB image -> rotated into the panel's native orientation -> encoded.
@@ -332,7 +424,10 @@ pub(crate) fn finish_frame(info: &DisplayInfo, rotation: u16, pm: &Pixmap) -> Re
     for (i, dst) in img.pixels_mut().enumerate() {
         dst.0 = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
     }
-    encode(info, &rotate(rotate(img, rotation), info.rotation_offset % 360))
+    encode(
+        info,
+        &rotate(rotate(img, rotation), info.rotation_offset % 360),
+    )
 }
 
 /// Draws and caches the frames of one gauge on one panel.
@@ -351,8 +446,20 @@ impl GaugeRenderer {
         // Same geometry as media: the viewer sees `fit` after the panel offset; the user's own
         // rotation turns the upright picture.
         let size = upright_size(info, rotation);
-        let backdrop = Backdrop::new(info, size, params.background.as_deref(), params.background_color)?;
-        Ok(Self { info: info.clone(), params, rotation, backdrop, cache: GaugeCache::new(GAUGE_CACHE_CAP), renders: 0 })
+        let backdrop = Backdrop::new(
+            info,
+            size,
+            params.background.as_deref(),
+            params.background_color,
+        )?;
+        Ok(Self {
+            info: info.clone(),
+            params,
+            rotation,
+            backdrop,
+            cache: GaugeCache::new(GAUGE_CACHE_CAP),
+            renders: 0,
+        })
     }
 
     /// Number of background frames (1 unless the background is an animated GIF).
@@ -402,8 +509,14 @@ impl GaugeRenderer {
 }
 
 /// One-shot render without cache (also used by plugin tooling and the tests).
-pub fn render_gauge(info: &DisplayInfo, params: &GaugeParams, rotation: u16, reading: Option<(f32, SensorUnit)>) -> Result<EncodedImage> {
-    GaugeRenderer::new(info, params.clone(), rotation)?.render_uncached(GaugeKey::from_reading(reading), 0)
+pub fn render_gauge(
+    info: &DisplayInfo,
+    params: &GaugeParams,
+    rotation: u16,
+    reading: Option<(f32, SensorUnit)>,
+) -> Result<EncodedImage> {
+    GaugeRenderer::new(info, params.clone(), rotation)?
+        .render_uncached(GaugeKey::from_reading(reading), 0)
 }
 
 /// Upright pixmap -> JPEG whose longer edge is at most `max_edge` (live previews in the UI).
@@ -415,7 +528,10 @@ pub(crate) fn upright_jpeg(pm: &Pixmap, max_edge: u32) -> Result<Vec<u8>> {
     }
     let scale = (f64::from(max_edge.max(16)) / f64::from(pm.width().max(pm.height()))).min(1.0);
     if scale < 1.0 {
-        let (w, h) = (((f64::from(pm.width()) * scale).round() as u32).max(1), ((f64::from(pm.height()) * scale).round() as u32).max(1));
+        let (w, h) = (
+            ((f64::from(pm.width()) * scale).round() as u32).max(1),
+            ((f64::from(pm.height()) * scale).round() as u32).max(1),
+        );
         img = image::imageops::resize(&img, w, h, FilterType::Triangle);
     }
     let mut out = Vec::new();
@@ -427,9 +543,21 @@ pub(crate) fn upright_jpeg(pm: &Pixmap, max_edge: u32) -> Result<Vec<u8>> {
 
 /// Small upright JPEG of a gauge as the viewer sees it (rotation and panel offset decide the
 /// aspect ratio, the picture itself is never turned). Uses the first frame of an animated background.
-pub fn preview_gauge_jpeg(info: &DisplayInfo, params: &GaugeParams, rotation: u16, reading: Option<(f32, SensorUnit)>, max_edge: u32) -> Result<Vec<u8>> {
+pub fn preview_gauge_jpeg(
+    info: &DisplayInfo,
+    params: &GaugeParams,
+    rotation: u16,
+    reading: Option<(f32, SensorUnit)>,
+    max_edge: u32,
+) -> Result<Vec<u8>> {
     check_args(info, rotation)?;
-    let mut pm = Backdrop::still(upright_size(info, rotation), params.background.as_deref(), params.background_color)?.frame(0).clone();
+    let mut pm = Backdrop::still(
+        upright_size(info, rotation),
+        params.background.as_deref(),
+        params.background_color,
+    )?
+    .frame(0)
+    .clone();
     let key = GaugeKey::from_reading(reading);
     match params.style.as_str() {
         "minimal" => draw_minimal(&mut pm, params, key),
@@ -460,11 +588,17 @@ pub(crate) fn lerp(a: Rgb, b: Rgb, t: f32) -> Rgb {
 
 /// Position of the value on the scale, 0..=1.
 fn fraction(p: &GaugeParams, key: GaugeKey) -> Option<f32> {
-    key.bucket.map(|b| ((b as f32 - p.min) / (p.max - p.min)).clamp(0.0, 1.0))
+    key.bucket
+        .map(|b| ((b as f32 - p.min) / (p.max - p.min)).clamp(0.0, 1.0))
 }
 
 pub(crate) fn round_stroke(width: f32) -> Stroke {
-    Stroke { width, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() }
+    Stroke {
+        width,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+        ..Stroke::default()
+    }
 }
 
 /// Text of the big number: the rounded value, with `°C`, `%` or `W` attached (RPM and the other
@@ -495,7 +629,11 @@ pub(crate) fn auto_sublabel(key: GaugeKey) -> &'static str {
 /// Fallback end color of a gradient: shift the hue by 45 degrees (towards blue/violet for cool
 /// colors, towards purple for pinks) and make it bright.
 pub(crate) fn derive_end(c: Rgb) -> Rgb {
-    let (r, g, b) = (f32::from(c.r) / 255.0, f32::from(c.g) / 255.0, f32::from(c.b) / 255.0);
+    let (r, g, b) = (
+        f32::from(c.r) / 255.0,
+        f32::from(c.g) / 255.0,
+        f32::from(c.b) / 255.0,
+    );
     let max = r.max(g).max(b);
     let min = r.min(g).min(b);
     let d = max - min;
@@ -509,7 +647,10 @@ pub(crate) fn derive_end(c: Rgb) -> Rgb {
         60.0 * ((r - g) / d + 4.0)
     };
     let s = if max <= 0.0 { 0.0 } else { d / max };
-    let (s, v) = (if s < 0.05 { s } else { (s * 0.95).max(0.45) }, max.max(0.9));
+    let (s, v) = (
+        if s < 0.05 { s } else { (s * 0.95).max(0.45) },
+        max.max(0.9),
+    );
     h = (if h >= 250.0 { h - 45.0 } else { h + 45.0 }).rem_euclid(360.0);
     let (c_, hp) = (v * s, h / 60.0);
     let x = c_ * (1.0 - (hp.rem_euclid(2.0) - 1.0).abs());
@@ -533,9 +674,17 @@ pub(crate) fn track_color(end: Rgb) -> Rgb {
 
 /// Fill a signed-distance shape: `f(x, y)` gives the distance to the shape's edge in pixels
 /// (negative inside) and its color; the edge is anti-aliased over one pixel.
-fn fill_sdf(pm: &mut Pixmap, bbox: (f32, f32, f32, f32), opacity: f32, f: impl Fn(f32, f32) -> (f32, Rgb)) {
+fn fill_sdf(
+    pm: &mut Pixmap,
+    bbox: (f32, f32, f32, f32),
+    opacity: f32,
+    f: impl Fn(f32, f32) -> (f32, Rgb),
+) {
     let (w, h) = (pm.width() as i32, pm.height() as i32);
-    let (x0, y0) = ((bbox.0.floor() as i32).max(0), (bbox.1.floor() as i32).max(0));
+    let (x0, y0) = (
+        (bbox.0.floor() as i32).max(0),
+        (bbox.1.floor() as i32).max(0),
+    );
     let (x1, y1) = ((bbox.2.ceil() as i32).min(w), (bbox.3.ceil() as i32).min(h));
     let data = pm.data_mut();
     for y in y0..y1 {
@@ -546,7 +695,8 @@ fn fill_sdf(pm: &mut Pixmap, bbox: (f32, f32, f32, f32), opacity: f32, f: impl F
                 continue;
             }
             let i = (y as usize * w as usize + x as usize) * 4;
-            let blend = |dst: u8, src: u8| (f32::from(src) * a + f32::from(dst) * (1.0 - a)).round() as u8;
+            let blend =
+                |dst: u8, src: u8| (f32::from(src) * a + f32::from(dst) * (1.0 - a)).round() as u8;
             data[i] = blend(data[i], c.r);
             data[i + 1] = blend(data[i + 1], c.g);
             data[i + 2] = blend(data[i + 2], c.b);
@@ -559,7 +709,16 @@ fn fill_sdf(pm: &mut Pixmap, bbox: (f32, f32, f32, f32), opacity: f32, f: impl F
 /// o'clock and running clockwise over `frac` (0..=1) of the circle. `frac >= 1` is a closed ring;
 /// shorter arcs get round end caps. The color sweeps from `from` to `to` along the arc.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn sweep_ring(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, thick: f32, frac: f32, from: Rgb, to: Rgb) {
+pub(crate) fn sweep_ring(
+    pm: &mut Pixmap,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    thick: f32,
+    frac: f32,
+    from: Rgb,
+    to: Rgb,
+) {
     use std::f32::consts::{FRAC_PI_2, TAU};
     let sweep = frac.clamp(0.0, 1.0) * TAU;
     if sweep <= 0.0 {
@@ -581,19 +740,40 @@ pub(crate) fn sweep_ring(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, thick: f32, 
             return (band, lerp(from, to, rel / sweep));
         }
         let (d0, d1) = ((x - c0.0).hypot(y - c0.1), (x - c1.0).hypot(y - c1.1));
-        if d0 < d1 { (d0 - half, from) } else { (d1 - half, to) }
+        if d0 < d1 {
+            (d0 - half, from)
+        } else {
+            (d1 - half, to)
+        }
     });
 }
 
 /// Horizontal pill from `x0` to `x1` (outer edges) centered on `cy`, with a gradient from `from` to `to`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn pill(pm: &mut Pixmap, x0: f32, x1: f32, cy: f32, h: f32, from: Rgb, to: Rgb, opacity: f32) {
+pub(crate) fn pill(
+    pm: &mut Pixmap,
+    x0: f32,
+    x1: f32,
+    cy: f32,
+    h: f32,
+    from: Rgb,
+    to: Rgb,
+    opacity: f32,
+) {
     let half = h / 2.0;
     let (a, b) = (x0 + half, (x1 - half).max(x0 + half));
-    fill_sdf(pm, (x0 - 1.0, cy - half - 1.0, x1 + 1.0, cy + half + 1.0), opacity, |x, y| {
-        let nx = x.clamp(a, b);
-        ((x - nx).hypot(y - cy) - half, lerp(from, to, ((x - x0) / (x1 - x0).max(1.0)).clamp(0.0, 1.0)))
-    });
+    fill_sdf(
+        pm,
+        (x0 - 1.0, cy - half - 1.0, x1 + 1.0, cy + half + 1.0),
+        opacity,
+        |x, y| {
+            let nx = x.clamp(a, b);
+            (
+                (x - nx).hypot(y - cy) - half,
+                lerp(from, to, ((x - x0) / (x1 - x0).max(1.0)).clamp(0.0, 1.0)),
+            )
+        },
+    );
 }
 
 /// `c` with its alpha scaled by `a` (0..=1).
@@ -608,7 +788,15 @@ pub(crate) fn centered(pm: &mut Pixmap, text: &str, cx: f32, top: f32, h: f32, c
 
 /// Big bold value (`67°C`, `11%`, `980`) centered on (`cx`, `cy`); the glyphs are about `h` pixels
 /// high and shrink so that the text fits `max_w`.
-pub(crate) fn value_big(pm: &mut Pixmap, key: GaugeKey, cx: f32, cy: f32, h: f32, max_w: f32, c: Color) {
+pub(crate) fn value_big(
+    pm: &mut Pixmap,
+    key: GaugeKey,
+    cx: f32,
+    cy: f32,
+    h: f32,
+    max_w: f32,
+    c: Color,
+) {
     let text = value_text(key);
     let px = font::fit_px(&text, h / 0.72, max_w, true);
     font::draw_text_centered(pm, &text, cx, cy, px, c, true);
@@ -627,42 +815,134 @@ pub(crate) struct RingLook<'a> {
 
 fn draw_ring(pm: &mut Pixmap, p: &GaugeParams, key: GaugeKey) {
     let (w, h) = (pm.width() as f32, pm.height() as f32);
-    let look = RingLook { accent: p.accent, end: p.accent_end, text: p.text_color, label: &p.label, sublabel: p.sublabel.as_deref() };
-    ring_widget(pm, w / 2.0, h / 2.0, w.min(h) / 2.0, fraction(p, key), look, key);
+    let look = RingLook {
+        accent: p.accent,
+        end: p.accent_end,
+        text: p.text_color,
+        label: &p.label,
+        sublabel: p.sublabel.as_deref(),
+    };
+    ring_widget(
+        pm,
+        w / 2.0,
+        h / 2.0,
+        w.min(h) / 2.0,
+        fraction(p, key),
+        look,
+        key,
+    );
 }
 
 /// L-Connect style dial inside a square of half size `r` centered on (`cx`, `cy`): a thick
 /// 360 degree ring (dark track plus gradient arc from 12 o'clock, clockwise) with the label above,
 /// the huge value in the middle and the sub label below.
-pub(crate) fn ring_widget(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, frac: Option<f32>, look: RingLook, key: GaugeKey) {
+pub(crate) fn ring_widget(
+    pm: &mut Pixmap,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    frac: Option<f32>,
+    look: RingLook,
+    key: GaugeKey,
+) {
     let outer = r * 0.88;
     let thick = r * 0.25;
     let mid = outer - thick / 2.0;
-    sweep_ring(pm, cx, cy, mid, thick, 1.0, track_color(look.end), track_color(look.end));
+    sweep_ring(
+        pm,
+        cx,
+        cy,
+        mid,
+        thick,
+        1.0,
+        track_color(look.end),
+        track_color(look.end),
+    );
     if let Some(frac) = frac.filter(|f| *f > 0.0) {
         sweep_ring(pm, cx, cy, mid, thick, frac, look.accent, look.end);
     }
     let inner_w = (outer - thick) * 1.55;
-    font::draw_text_centered(pm, look.label, cx, cy - 0.34 * r, font::fit_px(look.label, r * 0.19, inner_w, true), text_color_alpha(look.text, 0.75), true);
-    value_big(pm, key, cx, cy + 0.02 * r, r * 0.34, inner_w, color(look.text, 255));
-    let sub = look.sublabel.map(str::trim).filter(|s| !s.is_empty()).unwrap_or_else(|| auto_sublabel(key));
-    font::draw_text_centered(pm, sub, cx, cy + 0.38 * r, font::fit_px(sub, r * 0.16, inner_w, false), text_color_alpha(look.text, 0.6), false);
+    font::draw_text_centered(
+        pm,
+        look.label,
+        cx,
+        cy - 0.34 * r,
+        font::fit_px(look.label, r * 0.19, inner_w, true),
+        text_color_alpha(look.text, 0.75),
+        true,
+    );
+    value_big(
+        pm,
+        key,
+        cx,
+        cy + 0.02 * r,
+        r * 0.34,
+        inner_w,
+        color(look.text, 255),
+    );
+    let sub = look
+        .sublabel
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| auto_sublabel(key));
+    font::draw_text_centered(
+        pm,
+        sub,
+        cx,
+        cy + 0.38 * r,
+        font::fit_px(sub, r * 0.16, inner_w, false),
+        text_color_alpha(look.text, 0.6),
+        false,
+    );
 }
 
 fn draw_minimal(pm: &mut Pixmap, p: &GaugeParams, key: GaugeKey) {
     let (w, h) = (pm.width() as f32, pm.height() as f32);
     let (cx, cy) = (w / 2.0, h / 2.0);
     let s = w.min(h);
-    value_big(pm, key, cx, cy - s * 0.10, s * 0.40, s * 0.80, color(p.text_color, 255));
+    value_big(
+        pm,
+        key,
+        cx,
+        cy - s * 0.10,
+        s * 0.40,
+        s * 0.80,
+        color(p.text_color, 255),
+    );
     let bar_w = s * 0.56;
     let bar_h = s * 0.045;
     let y = cy + s * 0.20;
-    pill(pm, cx - bar_w / 2.0, cx + bar_w / 2.0, y, bar_h, track_color(p.accent_end), track_color(p.accent_end), 1.0);
+    pill(
+        pm,
+        cx - bar_w / 2.0,
+        cx + bar_w / 2.0,
+        y,
+        bar_h,
+        track_color(p.accent_end),
+        track_color(p.accent_end),
+        1.0,
+    );
     if let Some(frac) = fraction(p, key).filter(|f| *f > 0.0) {
         let end = cx - bar_w / 2.0 + bar_w * frac;
-        pill(pm, cx - bar_w / 2.0, end.max(cx - bar_w / 2.0 + bar_h), y, bar_h, p.accent, p.accent_end, 1.0);
+        pill(
+            pm,
+            cx - bar_w / 2.0,
+            end.max(cx - bar_w / 2.0 + bar_h),
+            y,
+            bar_h,
+            p.accent,
+            p.accent_end,
+            1.0,
+        );
     }
-    centered(pm, &p.label, cx, cy + s * 0.31, s * 0.075, text_color_alpha(p.text_color, 0.65));
+    centered(
+        pm,
+        &p.label,
+        cx,
+        cy + s * 0.31,
+        s * 0.075,
+        text_color_alpha(p.text_color, 0.65),
+    );
 }
 
 #[cfg(test)]
@@ -687,7 +967,17 @@ mod tests {
     }
 
     fn params(style: &str) -> GaugeParams {
-        GaugeParams::new(style, "gpu0:temp", None, 0.0, 100.0, Rgb::new(0, 229, 255), Rgb::new(11, 13, 18), None).unwrap()
+        GaugeParams::new(
+            style,
+            "gpu0:temp",
+            None,
+            0.0,
+            100.0,
+            Rgb::new(0, 229, 255),
+            Rgb::new(11, 13, 18),
+            None,
+        )
+        .unwrap()
     }
 
     fn rd(v: f32) -> Option<(f32, SensorUnit)> {
@@ -696,7 +986,11 @@ mod tests {
 
     #[test]
     fn styles_render_valid_jpegs_that_differ_by_value() {
-        for (w, h, shape) in [(400, 400, DisplayShape::Circle), (320, 320, DisplayShape::Circle), (480, 272, DisplayShape::Rect)] {
+        for (w, h, shape) in [
+            (400, 400, DisplayShape::Circle),
+            (320, 320, DisplayShape::Circle),
+            (480, 272, DisplayShape::Rect),
+        ] {
             let i = info(w, h, shape);
             for style in GAUGE_STYLES {
                 let p = params(style);
@@ -706,7 +1000,11 @@ mod tests {
                 for f in [&a, &b, &n] {
                     assert_eq!((f.width, f.height), (w, h));
                     assert_eq!(&f.data[..2], &[0xFF, 0xD8], "{style} {w}x{h}");
-                    assert!(f.data.len() <= 60_000, "{style} {w}x{h}: {} bytes", f.data.len());
+                    assert!(
+                        f.data.len() <= 60_000,
+                        "{style} {w}x{h}: {} bytes",
+                        f.data.len()
+                    );
                 }
                 assert_ne!(a.data, b.data, "{style} {w}x{h}");
                 assert_ne!(a.data, n.data, "{style} {w}x{h}");
@@ -729,7 +1027,8 @@ mod tests {
 
     #[test]
     fn cache_hits_the_same_integer_and_evicts_the_oldest() {
-        let mut r = GaugeRenderer::new(&info(160, 160, DisplayShape::Circle), params("ring"), 0).unwrap();
+        let mut r =
+            GaugeRenderer::new(&info(160, 160, DisplayShape::Circle), params("ring"), 0).unwrap();
         let a = r.frame(GaugeKey::from_reading(rd(45.0))).unwrap();
         let b = r.frame(GaugeKey::from_reading(rd(45.2))).unwrap();
         assert!(Arc::ptr_eq(&a, &b));
@@ -742,7 +1041,6 @@ mod tests {
         assert_eq!(r.cached_frames(), GAUGE_CACHE_CAP);
     }
 
-
     #[test]
     fn ring_is_a_full_gradient_dial_with_real_text() {
         let i = info(400, 400, DisplayShape::Circle);
@@ -751,23 +1049,49 @@ mod tests {
         let high = render_gauge(&i, &p, 0, rd(95.0)).unwrap();
         assert_ne!(low.data, high.data);
         // Custom colors and sub label change the picture.
-        let custom = params("ring").with_look(Some(Rgb::new(255, 0, 200)), Rgb::new(255, 230, 0), Some("CORE"));
-        assert_ne!(render_gauge(&i, &custom, 0, rd(60.0)).unwrap().data, render_gauge(&i, &p, 0, rd(60.0)).unwrap().data);
+        let custom = params("ring").with_look(
+            Some(Rgb::new(255, 0, 200)),
+            Rgb::new(255, 230, 0),
+            Some("CORE"),
+        );
+        assert_ne!(
+            render_gauge(&i, &custom, 0, rd(60.0)).unwrap().data,
+            render_gauge(&i, &p, 0, rd(60.0)).unwrap().data
+        );
         assert_eq!(custom.sublabel.as_deref(), Some("CORE"));
         assert_eq!(auto_sublabel(GaugeKey::from_reading(rd(1.0))), "TEMP");
-        assert_eq!(auto_sublabel(GaugeKey::from_reading(Some((1.0, SensorUnit::Rpm)))), "RPM");
+        assert_eq!(
+            auto_sublabel(GaugeKey::from_reading(Some((1.0, SensorUnit::Rpm)))),
+            "RPM"
+        );
         assert_eq!(value_text(GaugeKey::from_reading(rd(67.2))), "67°C");
-        assert_eq!(value_text(GaugeKey::from_reading(Some((980.0, SensorUnit::Rpm)))), "980");
+        assert_eq!(
+            value_text(GaugeKey::from_reading(Some((980.0, SensorUnit::Rpm)))),
+            "980"
+        );
         assert_eq!(value_text(GaugeKey::NONE), "--");
     }
 
     #[test]
     fn sweep_ring_paints_only_the_swept_part_with_a_gradient() {
         let mut pm = Pixmap::new(200, 200).unwrap();
-        sweep_ring(&mut pm, 100.0, 100.0, 80.0, 20.0, 0.5, Rgb::new(255, 0, 0), Rgb::new(0, 0, 255));
+        sweep_ring(
+            &mut pm,
+            100.0,
+            100.0,
+            80.0,
+            20.0,
+            0.5,
+            Rgb::new(255, 0, 0),
+            Rgb::new(0, 0, 255),
+        );
         let px = |x: usize, y: usize| {
             let d = pm.data();
-            (d[(y * 200 + x) * 4], d[(y * 200 + x) * 4 + 2], d[(y * 200 + x) * 4 + 3])
+            (
+                d[(y * 200 + x) * 4],
+                d[(y * 200 + x) * 4 + 2],
+                d[(y * 200 + x) * 4 + 3],
+            )
         };
         // Right side (3 o'clock, a quarter turn in) is painted and mixes red and blue; left side is empty.
         let (r, b, a) = px(180, 100);
@@ -776,12 +1100,20 @@ mod tests {
         // The start at 12 o'clock is nearly pure red, the end at 6 o'clock nearly pure blue.
         let (r0, b0, _) = px(100, 22);
         let (r1, b1, _) = px(100, 178);
-        assert!(r0 > 200 && b0 < 60 && r1 < 60 && b1 > 200, "{r0} {b0} {r1} {b1}");
+        assert!(
+            r0 > 200 && b0 < 60 && r1 < 60 && b1 > 200,
+            "{r0} {b0} {r1} {b1}"
+        );
     }
 
     #[test]
     fn derived_end_color_differs_from_the_accent() {
-        for c in [Rgb::new(0, 229, 255), Rgb::new(255, 80, 200), Rgb::new(120, 255, 0), Rgb::WHITE] {
+        for c in [
+            Rgb::new(0, 229, 255),
+            Rgb::new(255, 80, 200),
+            Rgb::new(120, 255, 0),
+            Rgb::WHITE,
+        ] {
             let e = derive_end(c);
             if c != Rgb::WHITE {
                 assert_ne!(e, c);
@@ -794,20 +1126,35 @@ mod tests {
         assert_eq!(default_gauge_label("system:cpu.load"), "CPU");
         assert_eq!(default_gauge_label("device:x/y:coolant"), "COOLANT");
         assert_eq!(default_gauge_label("foo:bar_baz"), "BARBAZ");
-        assert!(GaugeParams::new("nope", "a", None, 0.0, 1.0, Rgb::WHITE, Rgb::BLACK, None).is_err());
-        assert!(GaugeParams::new("ring", "a", None, 5.0, 5.0, Rgb::WHITE, Rgb::BLACK, None).is_err());
+        assert!(
+            GaugeParams::new("nope", "a", None, 0.0, 1.0, Rgb::WHITE, Rgb::BLACK, None).is_err()
+        );
+        assert!(
+            GaugeParams::new("ring", "a", None, 5.0, 5.0, Rgb::WHITE, Rgb::BLACK, None).is_err()
+        );
     }
 
     /// Writes sample frames for eyeballing: `ZERORGB_GAUGE_DUMP=<dir> cargo test -p zerorgb-display dump -- --ignored`.
     #[test]
     #[ignore]
     fn dump_gauges() {
-        let Some(dir) = std::env::var_os("ZERORGB_GAUGE_DUMP") else { return };
+        let Some(dir) = std::env::var_os("ZERORGB_GAUGE_DUMP") else {
+            return;
+        };
         let i = info(400, 400, DisplayShape::Circle);
         for style in GAUGE_STYLES {
-            for (n, r) in [("cpu", Some((53.0, SensorUnit::Celsius))), ("hot", Some((93.0, SensorUnit::Percent))), ("rpm", Some((1850.0, SensorUnit::Rpm))), ("none", None)] {
+            for (n, r) in [
+                ("cpu", Some((53.0, SensorUnit::Celsius))),
+                ("hot", Some((93.0, SensorUnit::Percent))),
+                ("rpm", Some((1850.0, SensorUnit::Rpm))),
+                ("none", None),
+            ] {
                 let f = render_gauge(&i, &params(style), 0, r).unwrap();
-                std::fs::write(std::path::Path::new(&dir).join(format!("{style}-{n}.jpg")), &f.data).unwrap();
+                std::fs::write(
+                    std::path::Path::new(&dir).join(format!("{style}-{n}.jpg")),
+                    &f.data,
+                )
+                .unwrap();
             }
         }
     }
@@ -815,7 +1162,14 @@ mod tests {
     #[test]
     fn every_glyph_draws_without_panicking() {
         let mut pm = Pixmap::new(400, 60).unwrap();
-        crate::glyphs::draw_text(&mut pm, "0123456789 .-%°ABCDEFGHIJKLMNOPQRSTUVWXYZ", 2.0, 10.0, 2.0, Color::WHITE);
+        crate::glyphs::draw_text(
+            &mut pm,
+            "0123456789 .-%°ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+            2.0,
+            10.0,
+            2.0,
+            Color::WHITE,
+        );
         assert!(pm.data().iter().any(|&b| b != 0));
     }
 }
@@ -834,7 +1188,13 @@ mod gif_tests {
         for i in 0..n {
             let v = (i * 255 / n.max(1)) as u8;
             let img = RgbaImage::from_pixel(32, 32, image::Rgba([v, 255 - v, 90, 255]));
-            enc.encode_frame(Frame::from_parts(img, 0, 0, Delay::from_numer_denom_ms(delay_ms, 1))).unwrap();
+            enc.encode_frame(Frame::from_parts(
+                img,
+                0,
+                0,
+                Delay::from_numer_denom_ms(delay_ms, 1),
+            ))
+            .unwrap();
         }
         path
     }
@@ -856,7 +1216,17 @@ mod gif_tests {
     }
 
     fn renderer(path: &std::path::Path) -> GaugeRenderer {
-        let p = GaugeParams::new("ring", "gpu0:temp", None, 0.0, 100.0, Rgb::new(0, 229, 255), Rgb::BLACK, path.to_str()).unwrap();
+        let p = GaugeParams::new(
+            "ring",
+            "gpu0:temp",
+            None,
+            0.0,
+            100.0,
+            Rgb::new(0, 229, 255),
+            Rgb::BLACK,
+            path.to_str(),
+        )
+        .unwrap();
         GaugeRenderer::new(&info(), p, 0).unwrap()
     }
 
@@ -881,12 +1251,20 @@ mod gif_tests {
         // 150 frames are thinned to the limit.
         let big = write_gif("gauge-big", 150, 100);
         let r = renderer(&big);
-        assert!(r.frame_count() > 1 && r.frame_count() <= MAX_BACKGROUND_FRAMES, "{}", r.frame_count());
+        assert!(
+            r.frame_count() > 1 && r.frame_count() <= MAX_BACKGROUND_FRAMES,
+            "{}",
+            r.frame_count()
+        );
 
         // 50 fps source: capped to ~12 fps, so far fewer frames than the source has.
         let fast = write_gif("gauge-fast", 40, 20);
         let r = renderer(&fast);
-        assert!(r.frame_count() < 40 && r.frame_count() > 1, "{}", r.frame_count());
+        assert!(
+            r.frame_count() < 40 && r.frame_count() > 1,
+            "{}",
+            r.frame_count()
+        );
         assert!(r.frame_delay(0) >= Duration::from_millis(80));
         for p in [small, big, fast] {
             let _ = std::fs::remove_file(p);

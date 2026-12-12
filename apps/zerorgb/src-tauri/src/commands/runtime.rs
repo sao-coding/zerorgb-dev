@@ -59,12 +59,27 @@ pub async fn display_preview(
         })?;
     let sensors = std::sync::Arc::clone(runtime.sensors());
     let jpeg = tauri::async_runtime::spawn_blocking(move || {
-        if let Some(mode) = mode.as_ref().filter(|m| matches!(m, DisplayMode::Gauge { .. } | DisplayMode::Panel { .. })) {
-            if let Some(jpeg) = zerorgb_runtime::preview_live_jpeg(&sensors, &info, mode, rotation, LIVE_PREVIEW_EDGE)? {
+        if let Some(mode) = mode
+            .as_ref()
+            .filter(|m| matches!(m, DisplayMode::Gauge { .. } | DisplayMode::Panel { .. }))
+        {
+            if let Some(jpeg) = zerorgb_runtime::preview_live_jpeg(
+                &sensors,
+                &info,
+                mode,
+                rotation,
+                LIVE_PREVIEW_EDGE,
+            )? {
                 return Ok(jpeg);
             }
         }
-        zerorgb_display::render_preview_jpeg(&info, std::path::Path::new(&path), fit, rotation, PREVIEW_EDGE)
+        zerorgb_display::render_preview_jpeg(
+            &info,
+            std::path::Path::new(&path),
+            fit,
+            rotation,
+            PREVIEW_EDGE,
+        )
     })
     .await
     .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?

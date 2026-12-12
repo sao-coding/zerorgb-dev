@@ -27,7 +27,11 @@ pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 /// The providers enabled by default: Win32 system load, NVML GPUs and HWiNFO shared memory.
 /// Each one stays silent when its backend is not present.
 pub fn default_sources() -> Vec<Box<dyn SensorSource>> {
-    vec![Box::new(SystemSource::new()), Box::new(NvmlSource::new()), Box::new(HwinfoSource::new())]
+    vec![
+        Box::new(SystemSource::new()),
+        Box::new(NvmlSource::new()),
+        Box::new(HwinfoSource::new()),
+    ]
 }
 
 struct Published {
@@ -51,7 +55,10 @@ impl SensorHub {
     /// the snapshot stays empty.
     pub fn start(sources: Vec<Box<dyn SensorSource>>, interval: Duration) -> Self {
         let shared = Arc::new(Shared {
-            published: RwLock::new(Arc::new(Published { snapshot: Arc::new(SensorSnapshot::default()), list: vec![] })),
+            published: RwLock::new(Arc::new(Published {
+                snapshot: Arc::new(SensorSnapshot::default()),
+                list: vec![],
+            })),
             paused: AtomicBool::new(false),
         });
         let (stop_tx, stop_rx) = crossbeam_channel::bounded(1);
@@ -65,7 +72,11 @@ impl SensorHub {
                 .map_err(|e| tracing::error!("cannot spawn sensor thread: {e}"))
                 .ok()
         };
-        Self { shared, stop_tx, thread: Mutex::new(thread) }
+        Self {
+            shared,
+            stop_tx,
+            thread: Mutex::new(thread),
+        }
     }
 
     /// Latest merged readings (cheap `Arc` clone).
@@ -104,7 +115,12 @@ impl Drop for SensorHub {
     }
 }
 
-fn run(shared: Arc<Shared>, mut sources: Vec<Box<dyn SensorSource>>, interval: Duration, stop: Receiver<()>) {
+fn run(
+    shared: Arc<Shared>,
+    mut sources: Vec<Box<dyn SensorSource>>,
+    interval: Duration,
+    stop: Receiver<()>,
+) {
     loop {
         if !shared.paused.load(Ordering::Relaxed) {
             let mut snapshot = SensorSnapshot::default();
@@ -127,7 +143,10 @@ fn run(shared: Arc<Shared>, mut sources: Vec<Box<dyn SensorSource>>, interval: D
                 }
             }
             list.sort_by(|a, b| a.key.cmp(&b.key));
-            *shared.published.write() = Arc::new(Published { snapshot: Arc::new(snapshot), list });
+            *shared.published.write() = Arc::new(Published {
+                snapshot: Arc::new(snapshot),
+                list,
+            });
         }
         match stop.recv_timeout(interval) {
             Err(RecvTimeoutError::Timeout) => {}
@@ -148,7 +167,14 @@ mod tests {
             "fake"
         }
         fn poll(&mut self, out: &mut SensorSnapshot) {
-            out.readings.insert("fake:x".into(), SensorReading { value: self.0, unit: SensorUnit::Celsius, at: Instant::now() });
+            out.readings.insert(
+                "fake:x".into(),
+                SensorReading {
+                    value: self.0,
+                    unit: SensorUnit::Celsius,
+                    at: Instant::now(),
+                },
+            );
         }
     }
 
@@ -161,7 +187,10 @@ mod tests {
         }
         assert_eq!(hub.snapshot().readings["fake:x"].value, 42.0);
         let l = hub.list();
-        assert_eq!((l[0].key.as_str(), l[0].source.as_str()), ("fake:x", "fake"));
+        assert_eq!(
+            (l[0].key.as_str(), l[0].source.as_str()),
+            ("fake:x", "fake")
+        );
         hub.shutdown();
         hub.shutdown();
     }

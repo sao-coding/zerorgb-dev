@@ -35,7 +35,9 @@ struct NvState {
 
 impl NvapiI2cBackend {
     pub fn new() -> Self {
-        Self { state: Mutex::new(NvState::default()) }
+        Self {
+            state: Mutex::new(NvState::default()),
+        }
     }
 
     fn path(gpu: &Gpu, port: u8) -> String {
@@ -94,13 +96,20 @@ impl I2cBackend for NvapiI2cBackend {
 
     fn open(&self, info: &I2cBusInfo, address: u8) -> Result<Box<dyn I2cDevice>> {
         if address > 0x7F {
-            return Err(Error::InvalidArgument(format!("I2C address 0x{address:02X} is not 7-bit")));
+            return Err(Error::InvalidArgument(format!(
+                "I2C address 0x{address:02X} is not 7-bit"
+            )));
         }
         let st = self.state.lock();
         let (Some(api), Some(gpu)) = (st.api.clone(), st.gpus.get(&info.path).copied()) else {
             return Err(Error::NotFound(info.path.clone()));
         };
-        Ok(Box::new(NvapiI2cDevice { api, gpu, info: info.clone(), address }))
+        Ok(Box::new(NvapiI2cDevice {
+            api,
+            gpu,
+            info: info.clone(),
+            address,
+        }))
     }
 }
 
@@ -119,10 +128,14 @@ impl I2cDevice for NvapiI2cDevice {
         self.address
     }
     fn write(&mut self, reg: Option<u8>, data: &[u8]) -> Result<()> {
-        self.api.write(&self.gpu, self.info.port, self.address, reg, data).map_err(nv_err)
+        self.api
+            .write(&self.gpu, self.info.port, self.address, reg, data)
+            .map_err(nv_err)
     }
     fn read(&mut self, reg: Option<u8>, buf: &mut [u8]) -> Result<()> {
-        self.api.read(&self.gpu, self.info.port, self.address, reg, buf).map_err(nv_err)
+        self.api
+            .read(&self.gpu, self.info.port, self.address, reg, buf)
+            .map_err(nv_err)
     }
 }
 
@@ -140,8 +153,16 @@ pub trait I2cSlave: Send {
 /// One logged transaction on a virtual bus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum I2cTransfer {
-    Write { addr: u8, reg: Option<u8>, data: Vec<u8> },
-    Read { addr: u8, reg: Option<u8>, len: usize },
+    Write {
+        addr: u8,
+        reg: Option<u8>,
+        data: Vec<u8>,
+    },
+    Read {
+        addr: u8,
+        reg: Option<u8>,
+        len: usize,
+    },
 }
 
 type SharedSlave = Arc<Mutex<dyn I2cSlave>>;
@@ -181,7 +202,11 @@ impl VirtualI2cBackend {
     /// Add a bus. `info.path` should start with `virtual-i2c:`.
     pub fn add_bus(&self, info: I2cBusInfo, slave: SharedSlave) -> VirtualI2cHandle {
         let log = Arc::new(Mutex::new(Vec::new()));
-        self.buses.lock().push(VirtualBus { info, slave, log: log.clone() });
+        self.buses.lock().push(VirtualBus {
+            info,
+            slave,
+            log: log.clone(),
+        });
         VirtualI2cHandle { log }
     }
 
@@ -199,10 +224,15 @@ impl I2cBackend for VirtualI2cBackend {
     }
     fn open(&self, info: &I2cBusInfo, address: u8) -> Result<Box<dyn I2cDevice>> {
         if address > 0x7F {
-            return Err(Error::InvalidArgument(format!("I2C address 0x{address:02X} is not 7-bit")));
+            return Err(Error::InvalidArgument(format!(
+                "I2C address 0x{address:02X} is not 7-bit"
+            )));
         }
         let buses = self.buses.lock();
-        let bus = buses.iter().find(|b| b.info.path == info.path).ok_or_else(|| Error::NotFound(info.path.clone()))?;
+        let bus = buses
+            .iter()
+            .find(|b| b.info.path == info.path)
+            .ok_or_else(|| Error::NotFound(info.path.clone()))?;
         Ok(Box::new(VirtualI2cDevice {
             info: bus.info.clone(),
             address,
@@ -227,11 +257,19 @@ impl I2cDevice for VirtualI2cDevice {
         self.address
     }
     fn write(&mut self, reg: Option<u8>, data: &[u8]) -> Result<()> {
-        self.log.lock().push(I2cTransfer::Write { addr: self.address, reg, data: data.to_vec() });
+        self.log.lock().push(I2cTransfer::Write {
+            addr: self.address,
+            reg,
+            data: data.to_vec(),
+        });
         self.slave.lock().write(self.address, reg, data)
     }
     fn read(&mut self, reg: Option<u8>, buf: &mut [u8]) -> Result<()> {
-        self.log.lock().push(I2cTransfer::Read { addr: self.address, reg, len: buf.len() });
+        self.log.lock().push(I2cTransfer::Read {
+            addr: self.address,
+            reg,
+            len: buf.len(),
+        });
         let mut tmp = vec![0u8; buf.len()];
         self.slave.lock().read(self.address, reg, &mut tmp)?;
         buf.copy_from_slice(&tmp);
@@ -289,8 +327,16 @@ mod tests {
         assert_eq!(
             h.transfers(),
             vec![
-                I2cTransfer::Write { addr: 0x50, reg: Some(1), data: vec![9, 8] },
-                I2cTransfer::Read { addr: 0x50, reg: Some(1), len: 2 },
+                I2cTransfer::Write {
+                    addr: 0x50,
+                    reg: Some(1),
+                    data: vec![9, 8]
+                },
+                I2cTransfer::Read {
+                    addr: 0x50,
+                    reg: Some(1),
+                    len: 2
+                },
             ]
         );
         let mut other = b.open(&info, 0x51).unwrap();

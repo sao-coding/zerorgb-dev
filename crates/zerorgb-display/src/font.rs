@@ -34,7 +34,9 @@ const REGULAR: &[&str] = &[
 ];
 
 fn load(paths: &[&str]) -> Option<FontVec> {
-    paths.iter().find_map(|p| FontVec::try_from_vec(std::fs::read(p).ok()?).ok())
+    paths
+        .iter()
+        .find_map(|p| FontVec::try_from_vec(std::fs::read(p).ok()?).ok())
 }
 
 fn fonts() -> Option<&'static Fonts> {
@@ -76,14 +78,23 @@ fn layout(font: &FontVec, text: &str, px: f32) -> Laid {
         prev = Some(id);
         if let Some(o) = font.outline_glyph(g) {
             let r = o.px_bounds();
-            b = (b.0.min(r.min.x), b.1.min(r.min.y), b.2.max(r.max.x), b.3.max(r.max.y));
+            b = (
+                b.0.min(r.min.x),
+                b.1.min(r.min.y),
+                b.2.max(r.max.x),
+                b.3.max(r.max.y),
+            );
             glyphs.push(o);
         }
     }
     if glyphs.is_empty() {
         b = (0.0, 0.0, pen, 0.0);
     }
-    Laid { glyphs, advance: pen, bounds: b }
+    Laid {
+        glyphs,
+        advance: pen,
+        bounds: b,
+    }
 }
 
 /// Ink width of `text` at font size `px` pixels.
@@ -109,14 +120,29 @@ pub fn fit_px(text: &str, px: f32, max_w: f32, bold: bool) -> f32 {
 
 /// Draw `text` with the ink centered on (`cx`, `cy`), anti-aliased and alpha-blended.
 /// `px` is the font size (em height) in pixels.
-pub fn draw_text_centered(pm: &mut Pixmap, text: &str, cx: f32, cy: f32, px: f32, color: Color, bold: bool) {
+pub fn draw_text_centered(
+    pm: &mut Pixmap,
+    text: &str,
+    cx: f32,
+    cy: f32,
+    px: f32,
+    color: Color,
+    bold: bool,
+) {
     if text.is_empty() {
         return;
     }
     let Some(f) = fonts() else {
         // Vector fallback: the cap height is about 0.72 em.
         let s = px * 0.72 / GLYPH_H;
-        draw_text(pm, text, cx - text_units(text) * s / 2.0, cy - GLYPH_H * s / 2.0, s, color);
+        draw_text(
+            pm,
+            text,
+            cx - text_units(text) * s / 2.0,
+            cy - GLYPH_H * s / 2.0,
+            s,
+            color,
+        );
         return;
     };
     let l = layout(if bold { &f.bold } else { &f.regular }, text, px);
@@ -139,7 +165,8 @@ pub fn draw_text_centered(pm: &mut Pixmap, text: &str, cx: f32, cy: f32, px: f32
                 return;
             }
             let i = (py_ as usize * w as usize + px_ as usize) * 4;
-            let blend = |dst: u8, src: u8| (f32::from(src) * a + f32::from(dst) * (1.0 - a)).round() as u8;
+            let blend =
+                |dst: u8, src: u8| (f32::from(src) * a + f32::from(dst) * (1.0 - a)).round() as u8;
             data[i] = blend(data[i], c.red());
             data[i + 1] = blend(data[i + 1], c.green());
             data[i + 2] = blend(data[i + 2], c.blue());
@@ -170,8 +197,14 @@ mod tests {
             }
         }
         assert!(x1 > x0 && y1 > y0, "something is drawn");
-        assert!((x0 + x1 - 300).abs() <= 4, "horizontally centered: {x0}..{x1}");
-        assert!((y0 + y1 - 100).abs() <= 4, "vertically centered: {y0}..{y1}");
+        assert!(
+            (x0 + x1 - 300).abs() <= 4,
+            "horizontally centered: {x0}..{x1}"
+        );
+        assert!(
+            (y0 + y1 - 100).abs() <= 4,
+            "vertically centered: {y0}..{y1}"
+        );
         assert!(text_width("980", 40.0, true) > text_width("9", 40.0, true));
         assert!(fit_px("CPU TEMPERATURE", 80.0, 100.0, true) < 80.0);
     }

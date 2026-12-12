@@ -19,10 +19,24 @@ impl NvApi {
     pub fn device(&self, _gpu: &Gpu, _port: u8, _address: u8) -> Result<NvI2cDevice<'_>> {
         match self.never {}
     }
-    pub fn write(&self, _gpu: &Gpu, _port: u8, _address: u8, _reg: Option<u8>, _data: &[u8]) -> Result<()> {
+    pub fn write(
+        &self,
+        _gpu: &Gpu,
+        _port: u8,
+        _address: u8,
+        _reg: Option<u8>,
+        _data: &[u8],
+    ) -> Result<()> {
         match self.never {}
     }
-    pub fn read(&self, _gpu: &Gpu, _port: u8, _address: u8, _reg: Option<u8>, _buf: &mut [u8]) -> Result<()> {
+    pub fn read(
+        &self,
+        _gpu: &Gpu,
+        _port: u8,
+        _address: u8,
+        _reg: Option<u8>,
+        _buf: &mut [u8],
+    ) -> Result<()> {
         match self.never {}
     }
 }

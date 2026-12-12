@@ -1,0 +1,82 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "連線到 zerorgb",
+        "description": "在 zerorgb 開啟「設定 → 本機 API」並啟用 API（若 Home Assistant 在另一台機器上，請同時開啟「允許區域網路存取」），然後複製權杖。",
+        "data": {
+          "host": "主機",
+          "port": "連接埠",
+          "token": "API 權杖"
+        }
+      },
+      "discovery_confirm": {
+        "title": "設定 zerorgb",
+        "description": "在 {name}（{host}）上找到 zerorgb。請輸入「設定 → 本機 API」中的 API 權杖。",
+        "data": {
+          "token": "API 權杖"
+        }
+      },
+      "reauth_confirm": {
+        "title": "重新驗證 zerorgb",
+        "description": "{host} 的權杖被拒絕（可能已重新產生）。請輸入目前的權杖。",
+        "data": {
+          "token": "API 權杖"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "無法連線",
+      "invalid_auth": "驗證無效",
+      "unsupported_version": "此 zerorgb 版本使用的 API 版本不受本整合支援。",
+      "unknown": "未預期的錯誤"
+    },
+    "abort": {
+      "already_configured": "裝置已設定完成",
+      "reauth_successful": "重新驗證成功",
+      "wrong_device": "此權杖屬於另一個 zerorgb 安裝。",
+      "cannot_connect": "無法連線"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "zerorgb 選項",
+        "data": {
+          "telemetry": "即時風扇遙測（約每秒更新轉速）"
+        },
+        "data_description": {
+          "telemetry": "關閉可減少更新；風扇轉速改為每 30 秒更新一次。"
+        }
+      }
+    }
+  },
+  "entity": {
+    "light": {
+      "all_lights": { "name": "所有燈光" }
+    },
+    "button": {
+      "rescan": { "name": "重新掃描裝置" }
+    },
+    "select": {
+      "display_mode": { "name": "{display} 模式", "state": { "off": "關閉", "color": "純色", "media": "媒體" } },
+      "display_rotation": { "name": "{display} 旋轉" },
+      "profile": { "name": "設定檔" }
+    },
+    "number": {
+      "display_brightness": { "name": "{display} 亮度" }
+    },
+    "text": {
+      "display_media_path": { "name": "{display} 媒體路徑" }
+    },
+    "sensor": {
+      "fan_rpm": { "name": "{fan} 轉速" }
+    }
+  },
+  "exceptions": {
+    "unknown_effect": { "message": "未知的燈效 {effect}。" },
+    "no_media_path": { "message": "請先設定媒體路徑，再選擇媒體模式。" },
+    "unknown_profile": { "message": "未知的設定檔。" }
+  }
+}

@@ -8,10 +8,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use zerorgb_core::lighting::{EffectParams, LightingMode};
 use zerorgb_core::transport::{
-    HidDevice, HidDeviceInfo, TransportHandle, TransportInfo, UsbDevice, UsbDeviceInfo, UsbEndpointInfo,
-    UsbInterfaceInfo, UsbTransferKind,
+    HidDevice, HidDeviceInfo, TransportHandle, TransportInfo, UsbDevice, UsbDeviceInfo,
+    UsbEndpointInfo, UsbInterfaceInfo, UsbTransferKind,
 };
-use zerorgb_core::{DeviceDriver, DriverFactory, Error, LightingFrame, OpenedEndpoint, Rgb, PRIMARY_ROLE};
+use zerorgb_core::{
+    DeviceDriver, DriverFactory, Error, LightingFrame, OpenedEndpoint, Rgb, PRIMARY_ROLE,
+};
 use zerorgb_plugin_host::{crc16_ccitt, crc32, des_cbc_encrypt, load_plugins};
 
 // ---------------------------------------------------------------------------------------
@@ -133,7 +135,10 @@ fn hid_endpoint(role: &str, info: HidDeviceInfo, state: &Fake) -> OpenedEndpoint
     OpenedEndpoint {
         role: role.into(),
         info: TransportInfo::Hid(info.clone()),
-        handle: TransportHandle::Hid(Box::new(FakeDev { info, state: state.clone() })),
+        handle: TransportHandle::Hid(Box::new(FakeDev {
+            info,
+            state: state.clone(),
+        })),
     }
 }
 
@@ -144,7 +149,10 @@ fn driver_for(script: &str) -> (TempDir, Result<Box<dyn DeviceDriver>, Error>, F
     let loaded = load_plugins(&[tmp.path().to_path_buf()]);
     assert_eq!(loaded.summaries[0].error, None, "plugin must load");
     let fake = Fake::default();
-    let res = loaded.factories[0].create(vec![hid_endpoint(PRIMARY_ROLE, hid_info(), &fake)], &Default::default());
+    let res = loaded.factories[0].create(
+        vec![hid_endpoint(PRIMARY_ROLE, hid_info(), &fake)],
+        &Default::default(),
+    );
     (tmp, res, fake)
 }
 
@@ -206,12 +214,23 @@ fn demo_plugin_end_to_end() {
     hid.product_id = 0x0001;
     assert!(factory.matches(&TransportInfo::Hid(hid.clone())));
     hid.usage_page = 0x0001;
-    assert!(!factory.matches(&TransportInfo::Hid(hid.clone())), "usage_page rule must constrain");
+    assert!(
+        !factory.matches(&TransportInfo::Hid(hid.clone())),
+        "usage_page rule must constrain"
+    );
     hid.usage_page = 0xFF00;
 
     let fake = Fake::default();
-    fake.0.lock().feature_responses.insert(3, vec![3, 0x04, 0xB0]);
-    let mut drv = factory.create(vec![hid_endpoint(PRIMARY_ROLE, hid, &fake)], &Default::default()).expect("create");
+    fake.0
+        .lock()
+        .feature_responses
+        .insert(3, vec![3, 0x04, 0xB0]);
+    let mut drv = factory
+        .create(
+            vec![hid_endpoint(PRIMARY_ROLE, hid, &fake)],
+            &Default::default(),
+        )
+        .expect("create");
 
     let info = drv.info().clone();
     assert_eq!(info.id.as_str(), "example.virtual-strip/SN1");
@@ -245,8 +264,14 @@ fn demo_plugin_end_to_end() {
     assert_eq!(writes[..3], writes[3..]);
 
     drv.set_fan_percent("fan1", 50).unwrap();
-    assert_eq!(fake.0.lock().features.last().unwrap(), &vec![0x02, 0x00, 50]);
-    assert!(matches!(drv.set_fan_percent("nope", 50), Err(Error::NotFound(_))));
+    assert_eq!(
+        fake.0.lock().features.last().unwrap(),
+        &vec![0x02, 0x00, 50]
+    );
+    assert!(matches!(
+        drv.set_fan_percent("nope", 50),
+        Err(Error::NotFound(_))
+    ));
 
     let rpm = drv.read_fan_rpm().unwrap();
     assert_eq!(rpm.get("fan1"), Some(&1200));
@@ -263,28 +288,74 @@ fn manifest_validation_errors() {
     let tmp = TempDir::new();
     let r = tmp.path();
     let with = |extra_head: &str, perms: &str, matches: &str| {
-        format!(
-            "{extra_head}\nname=\"n\"\nversion=\"1\"\n{perms}\n{matches}"
-        )
+        format!("{extra_head}\nname=\"n\"\nversion=\"1\"\n{perms}\n{matches}")
     };
     let good_match = "[[match]]\nvid=1\npid=2\n";
     let script = Some("return {}");
 
-    write_plugin(r, "bad_api", &with("id=\"a\"\napi=\"2\"", "permissions=[\"hid\"]", good_match), script);
-    write_plugin(r, "no_hid", &with("id=\"b\"\napi=\"1\"", "permissions=[]", good_match), script);
-    write_plugin(r, "unk_perm", &with("id=\"c\"\napi=\"1\"", "permissions=[\"hid\",\"smbus\"]", good_match), script);
-    write_plugin(r, "no_match", &with("id=\"d\"\napi=\"1\"", "permissions=[\"hid\"]", ""), script);
-    write_plugin(r, "no_entry", &with("id=\"e\"\napi=\"1\"", "permissions=[\"hid\"]", good_match), None);
-    write_plugin(r, "syntax", &with("id=\"f\"\napi=\"1\"", "permissions=[\"hid\"]", good_match), Some("local = = 1"));
+    write_plugin(
+        r,
+        "bad_api",
+        &with("id=\"a\"\napi=\"2\"", "permissions=[\"hid\"]", good_match),
+        script,
+    );
+    write_plugin(
+        r,
+        "no_hid",
+        &with("id=\"b\"\napi=\"1\"", "permissions=[]", good_match),
+        script,
+    );
+    write_plugin(
+        r,
+        "unk_perm",
+        &with(
+            "id=\"c\"\napi=\"1\"",
+            "permissions=[\"hid\",\"smbus\"]",
+            good_match,
+        ),
+        script,
+    );
+    write_plugin(
+        r,
+        "no_match",
+        &with("id=\"d\"\napi=\"1\"", "permissions=[\"hid\"]", ""),
+        script,
+    );
+    write_plugin(
+        r,
+        "no_entry",
+        &with("id=\"e\"\napi=\"1\"", "permissions=[\"hid\"]", good_match),
+        None,
+    );
+    write_plugin(
+        r,
+        "syntax",
+        &with("id=\"f\"\napi=\"1\"", "permissions=[\"hid\"]", good_match),
+        Some("local = = 1"),
+    );
     write_plugin(r, "bad_toml", "this is = = not toml", None);
     write_plugin(
         r,
         "traversal",
-        &with("id=\"g\"\napi=\"1\"\nentry=\"../x.luau\"", "permissions=[\"hid\"]", good_match),
+        &with(
+            "id=\"g\"\napi=\"1\"\nentry=\"../x.luau\"",
+            "permissions=[\"hid\"]",
+            good_match,
+        ),
         script,
     );
-    write_plugin(r, "bad_id", &with("id=\"a/b\"\napi=\"1\"", "permissions=[\"hid\"]", good_match), script);
-    write_plugin(r, "ok", &with("id=\"ok\"\napi=\"1\"", "permissions=[\"hid\"]", good_match), script);
+    write_plugin(
+        r,
+        "bad_id",
+        &with("id=\"a/b\"\napi=\"1\"", "permissions=[\"hid\"]", good_match),
+        script,
+    );
+    write_plugin(
+        r,
+        "ok",
+        &with("id=\"ok\"\napi=\"1\"", "permissions=[\"hid\"]", good_match),
+        script,
+    );
     // A plain directory without plugin.toml is ignored.
     std::fs::create_dir_all(r.join("not_a_plugin")).unwrap();
 
@@ -303,7 +374,11 @@ fn manifest_validation_errors() {
             .clone()
             .unwrap_or_else(|| panic!("{dir} should have failed"))
     };
-    assert!(err_of("bad_api").contains("API version"), "{}", err_of("bad_api"));
+    assert!(
+        err_of("bad_api").contains("API version"),
+        "{}",
+        err_of("bad_api")
+    );
     assert!(err_of("no_hid").contains("\"hid\""));
     assert!(err_of("unk_perm").contains("smbus"));
     assert!(err_of("no_match").contains("[[match]]"));
@@ -312,7 +387,13 @@ fn manifest_validation_errors() {
     assert!(err_of("bad_toml").contains("plugin.toml"));
     assert!(err_of("traversal").contains("entry path"));
     assert!(err_of("bad_id").contains("plugin id"));
-    assert!(loaded.summaries.iter().find(|s| s.path.ends_with("ok")).unwrap().error.is_none());
+    assert!(loaded
+        .summaries
+        .iter()
+        .find(|s| s.path.ends_with("ok"))
+        .unwrap()
+        .error
+        .is_none());
 }
 
 #[test]
@@ -325,7 +406,9 @@ fn later_dir_replaces_same_id() {
     let loaded = load_plugins(&[a, b.clone()]);
     assert_eq!(loaded.factories.len(), 1);
     assert_eq!(loaded.summaries.len(), 1);
-    assert!(loaded.summaries[0].path.starts_with(&b.display().to_string()));
+    assert!(loaded.summaries[0]
+        .path
+        .starts_with(&b.display().to_string()));
 }
 
 #[test]
@@ -438,7 +521,9 @@ return M
 
 #[test]
 fn infinite_loop_is_interrupted() {
-    let (_t, mut drv, _f) = ok_driver(&simple_with("function M.render(dev, frame) while true do end end"));
+    let (_t, mut drv, _f) = ok_driver(&simple_with(
+        "function M.render(dev, frame) while true do end end",
+    ));
     let start = Instant::now();
     let msg = plugin_err(drv.render(&frame4()).unwrap_err());
     assert!(msg.contains("time budget exceeded"), "{msg}");
@@ -561,7 +646,10 @@ fn render_validates_frames_and_passes_only_present_zones() {
     assert!(matches!(drv.render(&bad), Err(Error::InvalidArgument(_))));
     let mut unknown = LightingFrame::default();
     unknown.zones.insert("q".into(), vec![]);
-    assert!(matches!(drv.render(&unknown), Err(Error::InvalidArgument(_))));
+    assert!(matches!(
+        drv.render(&unknown),
+        Err(Error::InvalidArgument(_))
+    ));
 
     drv.render(&frame4()).unwrap();
     drv.render(&LightingFrame::default()).unwrap();
@@ -606,7 +694,10 @@ return M
     let f = drv.read_fan_rpm().unwrap();
     assert_eq!(f.len(), 1);
     assert_eq!(f["f"], 1000);
-    assert!(matches!(drv.set_fan_percent("f", 10), Err(Error::Unsupported(_))));
+    assert!(matches!(
+        drv.set_fan_percent("f", 10),
+        Err(Error::Unsupported(_))
+    ));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -636,16 +727,28 @@ impl UsbDevice for FakeUsb {
     fn interface_number(&self) -> u8 {
         self.interface
     }
-    fn write_endpoint(&mut self, endpoint: u8, data: &[u8], timeout_ms: u32) -> zerorgb_core::Result<usize> {
+    fn write_endpoint(
+        &mut self,
+        endpoint: u8,
+        data: &[u8],
+        timeout_ms: u32,
+    ) -> zerorgb_core::Result<usize> {
         let mut s = self.state.0.lock();
         s.timeouts.push(timeout_ms);
         s.writes.push((endpoint, data.to_vec()));
         Ok(data.len())
     }
-    fn read_endpoint(&mut self, _endpoint: u8, buf: &mut [u8], timeout_ms: u32) -> zerorgb_core::Result<usize> {
+    fn read_endpoint(
+        &mut self,
+        _endpoint: u8,
+        buf: &mut [u8],
+        timeout_ms: u32,
+    ) -> zerorgb_core::Result<usize> {
         let mut s = self.state.0.lock();
         s.timeouts.push(timeout_ms);
-        let Some(v) = s.inputs.pop_front() else { return Ok(0) };
+        let Some(v) = s.inputs.pop_front() else {
+            return Ok(0);
+        };
         let n = v.len().min(buf.len());
         buf[..n].copy_from_slice(&v[..n]);
         Ok(n)
@@ -667,7 +770,11 @@ fn usb_info(name: &str, vid: u16, pid: u16, chain: &[u8]) -> UsbDeviceInfo {
             class: 0xFF,
             subclass: 0,
             protocol: 0,
-            endpoints: vec![UsbEndpointInfo { address: 0x01, kind: UsbTransferKind::Bulk, max_packet_size: 64 }],
+            endpoints: vec![UsbEndpointInfo {
+                address: 0x01,
+                kind: UsbTransferKind::Bulk,
+                max_packet_size: 64,
+            }],
         }],
     }
 }
@@ -676,7 +783,11 @@ fn usb_endpoint(role: &str, info: UsbDeviceInfo, state: &FakeUsbHandle) -> Opene
     OpenedEndpoint {
         role: role.into(),
         info: TransportInfo::Usb(info.clone()),
-        handle: TransportHandle::Usb(Box::new(FakeUsb { info, interface: 0, state: state.clone() })),
+        handle: TransportHandle::Usb(Box::new(FakeUsb {
+            info,
+            interface: 0,
+            state: state.clone(),
+        })),
     }
 }
 
@@ -735,7 +846,10 @@ fn plan_picks_required_companions_and_prefers_same_hub() {
     assert_eq!(plan.endpoints[0].info, primary);
     assert_eq!(plan.endpoints[0].usb_interface, 0);
     assert_eq!(plan.endpoints[1].role, "rx");
-    assert_eq!(plan.endpoints[1].info, near_v2, "same parent hub wins over earlier candidates");
+    assert_eq!(
+        plan.endpoints[1].info, near_v2,
+        "same parent hub wins over earlier candidates"
+    );
 
     // Without a same-hub candidate the first match is used.
     let plan = f.plan(&primary, &[primary.clone(), far.clone()]).unwrap();
@@ -744,10 +858,14 @@ fn plan_picks_required_companions_and_prefers_same_hub() {
 
 #[test]
 fn optional_companion_is_omitted() {
-    let manifest = USB_MANIFEST.replace("pid = 0x8041\n", "pid = 0x8041\nrequired = false\n").replace("pid = 0x8042\n", "pid = 0x8042\nrequired = false\n");
+    let manifest = USB_MANIFEST
+        .replace("pid = 0x8041\n", "pid = 0x8041\nrequired = false\n")
+        .replace("pid = 0x8042\n", "pid = 0x8042\nrequired = false\n");
     let (_t, f) = load_one(&manifest, "return {}");
     let primary = TransportInfo::Usb(usb_info("tx", 0x0416, 0x8040, &[1, 2, 3]));
-    let plan = f.plan(&primary, std::slice::from_ref(&primary)).expect("plan without optional role");
+    let plan = f
+        .plan(&primary, std::slice::from_ref(&primary))
+        .expect("plan without optional role");
     assert_eq!(plan.endpoints.len(), 1);
 }
 
@@ -781,9 +899,15 @@ return M
     let (_t, f) = load_one(USB_MANIFEST, script);
     let tx_state = FakeUsbHandle::default();
     let rx_state = FakeUsbHandle::default();
-    let tx = usb_endpoint("main", usb_info("tx", 0x0416, 0x8040, &[1, 2, 3]), &tx_state);
+    let tx = usb_endpoint(
+        "main",
+        usb_info("tx", 0x0416, 0x8040, &[1, 2, 3]),
+        &tx_state,
+    );
     let rx = usb_endpoint("rx", usb_info("rx", 0x0416, 0x8041, &[1, 2, 4]), &rx_state);
-    let mut drv = f.create(vec![tx, rx], &Default::default()).unwrap_or_else(|e| panic!("create: {e}"));
+    let mut drv = f
+        .create(vec![tx, rx], &Default::default())
+        .unwrap_or_else(|e| panic!("create: {e}"));
     assert_eq!(drv.info().id.as_str(), "test.usb/SER-tx");
     assert_eq!(rx_state.0.lock().writes, vec![(0x01, vec![1, 2, 3])]);
     assert_eq!(tx_state.0.lock().writes, vec![(0x01, vec![9, 9])]);
@@ -791,7 +915,9 @@ return M
 
     rx_state.0.lock().inputs.push_back(vec![0xAA, 0xBB]);
     let mut frame = LightingFrame::default();
-    frame.zones.insert("z".into(), vec![Rgb::new(1, 2, 3), Rgb::new(4, 5, 6)]);
+    frame
+        .zones
+        .insert("z".into(), vec![Rgb::new(1, 2, 3), Rgb::new(4, 5, 6)]);
     drv.render(&frame).unwrap();
     let w = tx_state.0.lock().writes.clone();
     assert_eq!(w[1], (0x01, vec![1, 2, 3, 4, 5, 6]));
@@ -802,7 +928,10 @@ return M
     // Default read timeout was 10 on rx; default write timeout is 1000 ms but clamped to the
     // call budget (100 ms floor at 30 fps -> 100 ms).
     let last = *tx_state.0.lock().timeouts.last().unwrap();
-    assert!((90..=100).contains(&last), "timeout {last} must be clamped to the 100 ms budget");
+    assert!(
+        (90..=100).contains(&last),
+        "timeout {last} must be clamped to the 100 ms budget"
+    );
 }
 
 #[test]
@@ -820,8 +949,18 @@ return M
 "#;
     let (_t, f) = load_one(USB_MANIFEST, script);
     let st = FakeUsbHandle::default();
-    f.create(vec![usb_endpoint("main", usb_info("tx", 0x0416, 0x8040, &[1]), &st), usb_endpoint("rx", usb_info("rx", 0x0416, 0x8041, &[1]), &FakeUsbHandle::default())], &Default::default())
-        .unwrap();
+    f.create(
+        vec![
+            usb_endpoint("main", usb_info("tx", 0x0416, 0x8040, &[1]), &st),
+            usb_endpoint(
+                "rx",
+                usb_info("rx", 0x0416, 0x8041, &[1]),
+                &FakeUsbHandle::default(),
+            ),
+        ],
+        &Default::default(),
+    )
+    .unwrap();
     // The cap is 5000 ms; it is also clamped to what is left of the 5 s init budget.
     let t = st.0.lock().timeouts.clone();
     assert_eq!((t[0], t[2], t[3]), (1000, 1000, 0));
@@ -834,22 +973,37 @@ fn wrong_transport_methods_are_clear_errors() {
     let (_t, f) = load_one(USB_MANIFEST, usb_script);
     let st = FakeUsbHandle::default();
     let err = f
-        .create(vec![usb_endpoint("main", usb_info("tx", 0x0416, 0x8040, &[1]), &st), usb_endpoint("rx", usb_info("rx", 0x0416, 0x8041, &[1]), &st)], &Default::default())
+        .create(
+            vec![
+                usb_endpoint("main", usb_info("tx", 0x0416, 0x8040, &[1]), &st),
+                usb_endpoint("rx", usb_info("rx", 0x0416, 0x8041, &[1]), &st),
+            ],
+            &Default::default(),
+        )
         .err()
         .unwrap();
     let msg = plugin_err(err);
-    assert!(msg.contains("HID method") && msg.contains("write_ep"), "{msg}");
+    assert!(
+        msg.contains("HID method") && msg.contains("write_ep"),
+        "{msg}"
+    );
 
     let hid_script = "local M = {}\nfunction M.probe(dev) assert(dev.transport == 'hid' and dev.port_chain == nil and dev.interface == nil) dev:write_ep(1, {1}) return {} end\nreturn M";
     let (_t, res, _f) = driver_for(hid_script);
     let msg = plugin_err(res.err().unwrap());
-    assert!(msg.contains("USB method") && msg.contains("hid device"), "{msg}");
+    assert!(
+        msg.contains("USB method") && msg.contains("hid device"),
+        "{msg}"
+    );
 }
 
 #[test]
 fn create_rejects_bad_endpoint_lists() {
     let (_t, f) = load_one(USB_MANIFEST, "return {}");
-    assert!(matches!(f.create(vec![], &Default::default()), Err(Error::Unsupported(_))));
+    assert!(matches!(
+        f.create(vec![], &Default::default()),
+        Err(Error::Unsupported(_))
+    ));
     let st = FakeUsbHandle::default();
     let wrong_role = usb_endpoint("rx", usb_info("tx", 0x0416, 0x8040, &[1]), &st);
     assert!(f.create(vec![wrong_role], &Default::default()).is_err());
@@ -891,23 +1045,56 @@ fn hardware_effects_and_apply_mode() {
     let zones = &drv.info().zones;
     assert_eq!(zones[0].hardware_effects.len(), 2);
     let fx = &zones[0].hardware_effects[0];
-    assert_eq!((fx.id.as_str(), fx.name.as_str(), fx.color_count, fx.uses_speed), ("hw:rainbow", "Rainbow", 0, true));
+    assert_eq!(
+        (
+            fx.id.as_str(),
+            fx.name.as_str(),
+            fx.color_count,
+            fx.uses_speed
+        ),
+        ("hw:rainbow", "Rainbow", 0, true)
+    );
     let fx = &zones[0].hardware_effects[1];
-    assert_eq!((fx.name.as_str(), fx.color_count, fx.uses_speed), ("pulse", 2, false));
+    assert_eq!(
+        (fx.name.as_str(), fx.color_count, fx.uses_speed),
+        ("pulse", 2, false)
+    );
     assert!(zones[1].hardware_effects.is_empty());
 
     assert!(drv.apply_hardware_mode("z", &LightingMode::Off).unwrap());
     let w = fake.0.lock().writes.last().unwrap().clone();
     assert_eq!(&w[..3], &[0, 1, b'o']);
 
-    assert!(drv.apply_hardware_mode("z", &LightingMode::Static { color: Rgb::new(9, 8, 7) }).unwrap());
+    assert!(drv
+        .apply_hardware_mode(
+            "z",
+            &LightingMode::Static {
+                color: Rgb::new(9, 8, 7)
+            }
+        )
+        .unwrap());
     let w = fake.0.lock().writes.last().unwrap().clone();
     assert_eq!(&w[2..6], &[b's', 9, 8, 7]);
     // Plugin returns false -> software rendering.
-    assert!(!drv.apply_hardware_mode("z", &LightingMode::Static { color: Rgb::new(1, 0, 0) }).unwrap());
+    assert!(!drv
+        .apply_hardware_mode(
+            "z",
+            &LightingMode::Static {
+                color: Rgb::new(1, 0, 0)
+            }
+        )
+        .unwrap());
 
-    let params = EffectParams { speed: 70, brightness: 40, colors: vec![Rgb::new(1, 2, 3), Rgb::new(4, 5, 6)], reverse: true };
-    let eff = |id: &str| LightingMode::Effect { effect: id.into(), params: params.clone() };
+    let params = EffectParams {
+        speed: 70,
+        brightness: 40,
+        colors: vec![Rgb::new(1, 2, 3), Rgb::new(4, 5, 6)],
+        reverse: true,
+    };
+    let eff = |id: &str| LightingMode::Effect {
+        effect: id.into(),
+        params: params.clone(),
+    };
     assert!(drv.apply_hardware_mode("z", &eff("hw:rainbow")).unwrap());
     let w = fake.0.lock().writes.last().unwrap().clone();
     assert_eq!(&w[2..], &[b'e', 0, 0, 0, 70, 40, 1, 2, 2]);
@@ -915,13 +1102,29 @@ fn hardware_effects_and_apply_mode() {
     assert!(!drv.apply_hardware_mode("z", &eff("rainbow_wave")).unwrap());
 
     // Unknown hw id / unknown zone / declined hw id.
-    assert!(matches!(drv.apply_hardware_mode("z", &eff("hw:nope")), Err(Error::InvalidArgument(_))));
-    assert!(matches!(drv.apply_hardware_mode("plain", &eff("hw:rainbow")), Err(Error::InvalidArgument(_))));
-    assert!(matches!(drv.apply_hardware_mode("zz", &LightingMode::Off), Err(Error::NotFound(_))));
+    assert!(matches!(
+        drv.apply_hardware_mode("z", &eff("hw:nope")),
+        Err(Error::InvalidArgument(_))
+    ));
+    assert!(matches!(
+        drv.apply_hardware_mode("plain", &eff("hw:rainbow")),
+        Err(Error::InvalidArgument(_))
+    ));
+    assert!(matches!(
+        drv.apply_hardware_mode("zz", &LightingMode::Off),
+        Err(Error::NotFound(_))
+    ));
 
     // Direct is never offered: no call reaches the plugin.
     let before = fake.0.lock().writes.len();
-    assert!(!drv.apply_hardware_mode("z", &LightingMode::Direct { colors: vec![Rgb::BLACK; 2] }).unwrap());
+    assert!(!drv
+        .apply_hardware_mode(
+            "z",
+            &LightingMode::Direct {
+                colors: vec![Rgb::BLACK; 2]
+            }
+        )
+        .unwrap());
     assert_eq!(fake.0.lock().writes.len(), before);
 }
 
@@ -933,13 +1136,28 @@ function M.probe(dev) return { zones = { { id = "z", leds = 1, hardware_effects 
 function M.render(dev, frame) end
 return M"#;
     let (_t, mut drv, _f) = ok_driver(body);
-    let eff = LightingMode::Effect { effect: "hw:a".into(), params: EffectParams::default() };
-    assert!(matches!(drv.apply_hardware_mode("z", &eff), Err(Error::Unsupported(_))));
-    assert!(!drv.apply_hardware_mode("z", &LightingMode::Off).unwrap(), "no apply_mode -> Ok(false)");
+    let eff = LightingMode::Effect {
+        effect: "hw:a".into(),
+        params: EffectParams::default(),
+    };
+    assert!(matches!(
+        drv.apply_hardware_mode("z", &eff),
+        Err(Error::Unsupported(_))
+    ));
+    assert!(
+        !drv.apply_hardware_mode("z", &LightingMode::Off).unwrap(),
+        "no apply_mode -> Ok(false)"
+    );
 
-    let declining = body.replace("return M", "function M.apply_mode() return false end\nreturn M");
+    let declining = body.replace(
+        "return M",
+        "function M.apply_mode() return false end\nreturn M",
+    );
     let (_t, mut drv, _f) = ok_driver(&declining);
-    assert!(matches!(drv.apply_hardware_mode("z", &eff), Err(Error::Unsupported(_))));
+    assert!(matches!(
+        drv.apply_hardware_mode("z", &eff),
+        Err(Error::Unsupported(_))
+    ));
     assert!(!drv.apply_hardware_mode("z", &LightingMode::Off).unwrap());
 }
 
@@ -948,7 +1166,10 @@ fn bad_hardware_effects_are_rejected() {
     for (fx, needle) in [
         ("{ id = \"rainbow\" }", "must start with"),
         ("{ id = \"hw:\" }", "must start with"),
-        ("{ id = \"hw:a\" }, { id = \"hw:a\" }", "duplicate hardware effect"),
+        (
+            "{ id = \"hw:a\" }, { id = \"hw:a\" }",
+            "duplicate hardware effect",
+        ),
     ] {
         let script = format!(
             "local M = {{}}\nfunction M.probe(dev) return {{ zones = {{ {{ id = \"z\", leds = 1, hardware_effects = {{ {fx} }} }} }} }} end\nfunction M.render() end\nreturn M"
@@ -967,21 +1188,44 @@ fn call_budget_scales_with_fps_and_manifest() {
     assert_eq!(fast_budget(10, None), Duration::from_millis(200));
     assert_eq!(fast_budget(1, None), Duration::from_millis(2000));
     assert_eq!(fast_budget(30, Some(500)), Duration::from_millis(500));
-    assert_eq!(fast_budget(1, Some(300)), Duration::from_millis(2000), "manifest only raises");
+    assert_eq!(
+        fast_budget(1, Some(300)),
+        Duration::from_millis(2000),
+        "manifest only raises"
+    );
 
     // End to end: a slow 5 fps device gets 400 ms for render.
     let body = "function M.probe2() end\nfunction M.render(dev, frame) zrgb.sleep(250) end";
-    let script = format!("{}\n{body}\nreturn M", SIMPLE.replace("{ name = \"T\"", "{ name = \"T\", max_fps = 5"));
+    let script = format!(
+        "{}\n{body}\nreturn M",
+        SIMPLE.replace("{ name = \"T\"", "{ name = \"T\", max_fps = 5")
+    );
     let (_t, mut drv, _f) = ok_driver(&script);
-    drv.render(&frame4()).expect("250 ms sleep fits a 400 ms budget");
+    drv.render(&frame4())
+        .expect("250 ms sleep fits a 400 ms budget");
     // And manifest call_budget_ms is accepted / range-checked.
-    let manifest = MANIFEST.replace("permissions = [\"hid\"]", "permissions = [\"hid\"]\ncall_budget_ms = 700");
+    let manifest = MANIFEST.replace(
+        "permissions = [\"hid\"]",
+        "permissions = [\"hid\"]\ncall_budget_ms = 700",
+    );
     let (_t, f) = load_one(&manifest, "return {}");
     assert_eq!(f.id(), "test.plugin");
     let tmp = TempDir::new();
-    write_plugin(tmp.path(), "p", &MANIFEST.replace("permissions = [\"hid\"]", "permissions = [\"hid\"]\ncall_budget_ms = 5000"), Some("return {}"));
+    write_plugin(
+        tmp.path(),
+        "p",
+        &MANIFEST.replace(
+            "permissions = [\"hid\"]",
+            "permissions = [\"hid\"]\ncall_budget_ms = 5000",
+        ),
+        Some("return {}"),
+    );
     let loaded = load_plugins(&[tmp.path().to_path_buf()]);
-    assert!(loaded.summaries[0].error.as_deref().unwrap().contains("call_budget_ms"));
+    assert!(loaded.summaries[0]
+        .error
+        .as_deref()
+        .unwrap()
+        .contains("call_budget_ms"));
 }
 
 #[test]
@@ -1006,12 +1250,19 @@ fn usb_and_companion_manifest_validation() {
     }
     let loaded = load_plugins(&[r.to_path_buf()]);
     for (dir, _, needle) in &cases {
-        let s = loaded.summaries.iter().find(|s| s.path.ends_with(dir)).unwrap_or_else(|| panic!("{dir}"));
+        let s = loaded
+            .summaries
+            .iter()
+            .find(|s| s.path.ends_with(dir))
+            .unwrap_or_else(|| panic!("{dir}"));
         if needle.is_empty() {
             assert_eq!(s.error, None, "{dir}");
             assert_eq!(s.permissions, vec!["hid".to_string(), "usb".to_string()]);
         } else {
-            let e = s.error.as_deref().unwrap_or_else(|| panic!("{dir} should fail"));
+            let e = s
+                .error
+                .as_deref()
+                .unwrap_or_else(|| panic!("{dir} should fail"));
             assert!(e.contains(needle), "{dir}: {e}");
         }
     }
@@ -1024,10 +1275,22 @@ fn usb_interface_selects_claim_and_constrains_match() {
     let mut info = usb_info("a", 1, 2, &[1]);
     // Device reports interface 0 only -> the rule (interface 2) cannot be claimed.
     assert!(!f.matches(&TransportInfo::Usb(info.clone())));
-    info.interfaces.push(UsbInterfaceInfo { number: 2, class: 0xFF, subclass: 0, protocol: 0, endpoints: vec![] });
+    info.interfaces.push(UsbInterfaceInfo {
+        number: 2,
+        class: 0xFF,
+        subclass: 0,
+        protocol: 0,
+        endpoints: vec![],
+    });
     let primary = TransportInfo::Usb(info.clone());
     assert!(f.matches(&primary));
-    assert_eq!(f.plan(&primary, std::slice::from_ref(&primary)).unwrap().endpoints[0].usb_interface, 2);
+    assert_eq!(
+        f.plan(&primary, std::slice::from_ref(&primary))
+            .unwrap()
+            .endpoints[0]
+            .usb_interface,
+        2
+    );
     // Enumeration without interface data still matches.
     info.interfaces.clear();
     assert!(f.matches(&TransportInfo::Usb(info)));
@@ -1040,13 +1303,19 @@ fn usb_interface_selects_claim_and_constrains_match() {
 use zerorgb_core::display::{DisplayShape, EncodedImage, ImageFormat};
 use zerorgb_core::settings::{DeviceSettings, SettingKind, SettingValue};
 
-fn driver_with_settings(script: &str, settings: &DeviceSettings) -> (TempDir, Result<Box<dyn DeviceDriver>, Error>, Fake) {
+fn driver_with_settings(
+    script: &str,
+    settings: &DeviceSettings,
+) -> (TempDir, Result<Box<dyn DeviceDriver>, Error>, Fake) {
     let tmp = TempDir::new();
     write_plugin(tmp.path(), "p", MANIFEST, Some(script));
     let loaded = load_plugins(&[tmp.path().to_path_buf()]);
     assert_eq!(loaded.summaries[0].error, None, "plugin must load");
     let fake = Fake::default();
-    let res = loaded.factories[0].create(vec![hid_endpoint(PRIMARY_ROLE, hid_info(), &fake)], settings);
+    let res = loaded.factories[0].create(
+        vec![hid_endpoint(PRIMARY_ROLE, hid_info(), &fake)],
+        settings,
+    );
     (tmp, res, fake)
 }
 
@@ -1083,8 +1352,14 @@ fn settings_are_declared_and_passed_to_probe_and_init() {
     assert_eq!(info.settings[0].kind, SettingKind::Int { min: 1, max: 500 });
     assert_eq!(info.settings[0].default, SettingValue::Int(10));
     assert_eq!(info.settings[1].kind, SettingKind::Bool);
-    let SettingKind::Choice { options } = &info.settings[2].kind else { panic!("choice") };
-    assert_eq!((options[0].name.as_str(), options[1].name.as_str()), ("Left", "right"), "name defaults to the value");
+    let SettingKind::Choice { options } = &info.settings[2].kind else {
+        panic!("choice")
+    };
+    assert_eq!(
+        (options[0].name.as_str(), options[1].name.as_str()),
+        ("Left", "right"),
+        "name defaults to the value"
+    );
     // Empty settings: the plugin applies its own defaults (flag is nil -> 0, side nil -> 0).
     assert_eq!(fake.0.lock().writes[0], vec![0x09, 0, 0]);
 
@@ -1099,7 +1374,10 @@ fn settings_are_declared_and_passed_to_probe_and_init() {
     assert_eq!(fake.0.lock().writes[0], vec![0x09, 1, 5]);
 }
 
-fn ok_driver_with_settings(script: &str, settings: &DeviceSettings) -> (TempDir, Box<dyn DeviceDriver>, Fake) {
+fn ok_driver_with_settings(
+    script: &str,
+    settings: &DeviceSettings,
+) -> (TempDir, Box<dyn DeviceDriver>, Fake) {
     let (t, r, f) = driver_with_settings(script, settings);
     (t, r.unwrap_or_else(|e| panic!("create failed: {e}")), f)
 }
@@ -1164,7 +1442,12 @@ return M
 "#;
 
 fn encoded(w: u32, h: u32, format: ImageFormat, data: Vec<u8>) -> EncodedImage {
-    EncodedImage { format, width: w, height: h, data }
+    EncodedImage {
+        format,
+        width: w,
+        height: h,
+        data,
+    }
 }
 
 #[test]
@@ -1172,12 +1455,34 @@ fn displays_are_declared_and_frames_reach_the_plugin() {
     let (_t, mut drv, fake) = ok_driver(DISPLAY_PLUGIN);
     let d = &drv.info().displays;
     assert_eq!(d.len(), 2);
-    assert_eq!((d[0].id.as_str(), d[0].width, d[0].height, d[0].shape), ("lcd", 400, 400, DisplayShape::Circle));
-    assert_eq!((d[0].format, d[0].max_fps, d[0].max_bytes, d[0].has_brightness, d[0].keepalive_ms), (ImageFormat::Jpeg, 24, Some(60000), true, Some(1000)));
-    assert_eq!((d[1].name.as_str(), d[1].shape, d[1].max_fps, d[1].max_bytes, d[1].has_brightness), ("side", DisplayShape::Rect, 20, None, false));
+    assert_eq!(
+        (d[0].id.as_str(), d[0].width, d[0].height, d[0].shape),
+        ("lcd", 400, 400, DisplayShape::Circle)
+    );
+    assert_eq!(
+        (
+            d[0].format,
+            d[0].max_fps,
+            d[0].max_bytes,
+            d[0].has_brightness,
+            d[0].keepalive_ms
+        ),
+        (ImageFormat::Jpeg, 24, Some(60000), true, Some(1000))
+    );
+    assert_eq!(
+        (
+            d[1].name.as_str(),
+            d[1].shape,
+            d[1].max_fps,
+            d[1].max_bytes,
+            d[1].has_brightness
+        ),
+        ("side", DisplayShape::Rect, 20, None, false)
+    );
 
     let data = vec![0xFF, 0xD8, 1, 2, 3];
-    drv.display_frame("lcd", &encoded(400, 400, ImageFormat::Jpeg, data.clone())).unwrap();
+    drv.display_frame("lcd", &encoded(400, 400, ImageFormat::Jpeg, data.clone()))
+        .unwrap();
     let w = fake.0.lock().writes.clone();
     assert_eq!(w[0][..3], [3, 0xFF, 5]);
     assert_eq!(w[0][4..], data[..]);
@@ -1185,7 +1490,10 @@ fn displays_are_declared_and_frames_reach_the_plugin() {
     drv.set_display_brightness("lcd", 70).unwrap();
     assert_eq!(fake.0.lock().writes.last().unwrap(), &vec![0x0b, 70]);
     // The second display has no brightness control.
-    assert!(matches!(drv.set_display_brightness("side", 10), Err(Error::Unsupported(_))));
+    assert!(matches!(
+        drv.set_display_brightness("side", 10),
+        Err(Error::Unsupported(_))
+    ));
 
     // Wrong geometry / format / id.
     assert!(matches!(
@@ -1196,7 +1504,10 @@ fn displays_are_declared_and_frames_reach_the_plugin() {
         drv.display_frame("lcd", &encoded(400, 400, ImageFormat::Rgb888, data)),
         Err(Error::InvalidArgument(_))
     ));
-    assert!(matches!(drv.display_frame("x", &encoded(1, 1, ImageFormat::Jpeg, vec![])), Err(Error::NotFound(_))));
+    assert!(matches!(
+        drv.display_frame("x", &encoded(1, 1, ImageFormat::Jpeg, vec![])),
+        Err(Error::NotFound(_))
+    ));
 }
 
 #[test]
@@ -1211,21 +1522,48 @@ fn display_without_functions_is_rejected_or_unsupported() {
     assert!(plugin_err(res.err().unwrap()).contains("set_display_brightness"));
     // A plugin without displays reports Unsupported.
     let (_t, mut drv, _f) = ok_driver(&simple_with("function M.render() end"));
-    assert!(matches!(drv.display_frame("a", &encoded(1, 1, ImageFormat::Jpeg, vec![])), Err(Error::NotFound(_))));
+    assert!(matches!(
+        drv.display_frame("a", &encoded(1, 1, ImageFormat::Jpeg, vec![])),
+        Err(Error::NotFound(_))
+    ));
 }
 
 #[test]
 fn bad_display_descriptors_are_rejected() {
     for (decl, needle) in [
         ("{ id = \"a\", width = 0, height = 10 }", "invalid width"),
-        ("{ id = \"a\", width = 10, height = 5000 }", "invalid height"),
-        ("{ id = \"a\", width = 10, height = 10, max_fps = 0 }", "max_fps"),
-        ("{ id = \"a\", width = 10, height = 10, max_fps = 61 }", "max_fps"),
-        ("{ id = \"a\", width = 10, height = 10, shape = \"oval\" }", "unknown shape"),
-        ("{ id = \"a\", width = 10, height = 10, format = \"png\" }", "unknown format"),
-        ("{ id = \"a\", width = 10, height = 10, max_bytes = 0 }", "max_bytes"),
-        ("{ id = \"a\", width = 10, height = 10, keepalive_ms = 5 }", "keepalive_ms"),
-        ("{ id = \"a\", width = 10, height = 10 }, { id = \"a\", width = 10, height = 10 }", "duplicate display id"),
+        (
+            "{ id = \"a\", width = 10, height = 5000 }",
+            "invalid height",
+        ),
+        (
+            "{ id = \"a\", width = 10, height = 10, max_fps = 0 }",
+            "max_fps",
+        ),
+        (
+            "{ id = \"a\", width = 10, height = 10, max_fps = 61 }",
+            "max_fps",
+        ),
+        (
+            "{ id = \"a\", width = 10, height = 10, shape = \"oval\" }",
+            "unknown shape",
+        ),
+        (
+            "{ id = \"a\", width = 10, height = 10, format = \"png\" }",
+            "unknown format",
+        ),
+        (
+            "{ id = \"a\", width = 10, height = 10, max_bytes = 0 }",
+            "max_bytes",
+        ),
+        (
+            "{ id = \"a\", width = 10, height = 10, keepalive_ms = 5 }",
+            "keepalive_ms",
+        ),
+        (
+            "{ id = \"a\", width = 10, height = 10 }, { id = \"a\", width = 10, height = 10 }",
+            "duplicate display id",
+        ),
         ("{ id = \"\", width = 10, height = 10 }", "empty display id"),
     ] {
         let script = format!(
@@ -1241,10 +1579,13 @@ fn bad_display_descriptors_are_rejected() {
 fn display_budget_is_at_least_one_second() {
     let script = "local M = {}\nfunction M.probe(dev) return { max_fps = 60, displays = { { id = \"a\", width = 2, height = 2 } } } end\nfunction M.display(dev, id, img) zrgb.sleep(600) end\nreturn M";
     let (_t, mut drv, _f) = ok_driver(script);
-    drv.display_frame("a", &encoded(2, 2, ImageFormat::Jpeg, vec![1])).expect("600 ms fits the display budget");
+    drv.display_frame("a", &encoded(2, 2, ImageFormat::Jpeg, vec![1]))
+        .expect("600 ms fits the display budget");
     let script = "local M = {}\nfunction M.probe(dev) return { max_fps = 60, displays = { { id = \"a\", width = 2, height = 2 } } } end\nfunction M.display(dev, id, img) while true do end end\nreturn M";
     let (_t, mut drv, _f) = ok_driver(script);
-    let e = drv.display_frame("a", &encoded(2, 2, ImageFormat::Jpeg, vec![1])).unwrap_err();
+    let e = drv
+        .display_frame("a", &encoded(2, 2, ImageFormat::Jpeg, vec![1]))
+        .unwrap_err();
     assert!(plugin_err(e).contains("time budget exceeded (1000 ms)"));
 }
 
@@ -1269,7 +1610,10 @@ fn module_driver(main: &str) -> (TempDir, Result<Box<dyn DeviceDriver>, Error>) 
     let tmp = TempDir::new();
     let dir = write_plugin(tmp.path(), "p", MODULE_MANIFEST, Some(main));
     let files = [
-        ("util.luau", "util_loads = (util_loads or 0) + 1\nreturn { value = 42 }"),
+        (
+            "util.luau",
+            "util_loads = (util_loads or 0) + 1\nreturn { value = 42 }",
+        ),
         ("loop_a.luau", "return require(\"loop_b\")"),
         ("loop_b.luau", "return require(\"loop_a\")"),
         ("broken.luau", "error(\"broken module\")"),
@@ -1279,7 +1623,10 @@ fn module_driver(main: &str) -> (TempDir, Result<Box<dyn DeviceDriver>, Error>) 
     }
     let loaded = load_plugins(&[tmp.path().to_path_buf()]);
     assert_eq!(loaded.summaries[0].error, None, "plugin must load");
-    let res = loaded.factories[0].create(vec![hid_endpoint(PRIMARY_ROLE, hid_info(), &Fake::default())], &Default::default());
+    let res = loaded.factories[0].create(
+        vec![hid_endpoint(PRIMARY_ROLE, hid_info(), &Fake::default())],
+        &Default::default(),
+    );
     (tmp, res)
 }
 
@@ -1326,11 +1673,19 @@ return M"#;
 fn require_counts_against_the_call_budget() {
     let tmp = TempDir::new();
     let manifest = MANIFEST.replace("permissions", "modules = [\"spin\"]\npermissions");
-    let dir = write_plugin(tmp.path(), "p", &manifest, Some("local M = {} function M.probe() require(\"spin\") end return M"));
+    let dir = write_plugin(
+        tmp.path(),
+        "p",
+        &manifest,
+        Some("local M = {} function M.probe() require(\"spin\") end return M"),
+    );
     std::fs::write(dir.join("spin.luau"), "while true do end").unwrap();
     let loaded = load_plugins(&[tmp.path().to_path_buf()]);
     let t0 = Instant::now();
-    let res = loaded.factories[0].create(vec![hid_endpoint(PRIMARY_ROLE, hid_info(), &Fake::default())], &Default::default());
+    let res = loaded.factories[0].create(
+        vec![hid_endpoint(PRIMARY_ROLE, hid_info(), &Fake::default())],
+        &Default::default(),
+    );
     assert!(plugin_err(res.err().unwrap()).contains("time budget exceeded"));
     assert!(t0.elapsed() < Duration::from_secs(10));
 }
@@ -1339,14 +1694,28 @@ fn require_counts_against_the_call_budget() {
 fn module_manifest_validation() {
     let tmp = TempDir::new();
     let r = tmp.path();
-    let with_modules = |id: &str, modules: &str| MANIFEST.replace("test.plugin", id).replace("permissions", &format!("modules = {modules}\npermissions"));
+    let with_modules = |id: &str, modules: &str| {
+        MANIFEST
+            .replace("test.plugin", id)
+            .replace("permissions", &format!("modules = {modules}\npermissions"))
+    };
     let script = Some("return {}");
-    let too_many = format!("[{}]", (0..17).map(|i| format!("\"m{i}\"")).collect::<Vec<_>>().join(","));
+    let too_many = format!(
+        "[{}]",
+        (0..17)
+            .map(|i| format!("\"m{i}\""))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
     let cases: Vec<(&str, String, &str)> = vec![
         ("upper", r#"["Util"]"#.into(), "invalid module name"),
         ("digit", r#"["1util"]"#.into(), "invalid module name"),
         ("dash", r#"["a-b"]"#.into(), "invalid module name"),
-        ("long", format!("[\"{}\"]", "a".repeat(33)), "invalid module name"),
+        (
+            "long",
+            format!("[\"{}\"]", "a".repeat(33)),
+            "invalid module name",
+        ),
         ("empty", r#"[""]"#.into(), "invalid module name"),
         ("dup", r#"["util", "util"]"#.into(), "listed twice"),
         ("many", too_many, "at most 16"),
@@ -1358,14 +1727,26 @@ fn module_manifest_validation() {
         let d = write_plugin(r, id, &with_modules(id, modules), script);
         std::fs::write(d.join("bad.luau"), "local = = 1").unwrap();
     }
-    let ok = write_plugin(r, "ok", &with_modules("ok", r#"["util", "util_2"]"#), script);
+    let ok = write_plugin(
+        r,
+        "ok",
+        &with_modules("ok", r#"["util", "util_2"]"#),
+        script,
+    );
     std::fs::write(ok.join("util.luau"), "return 1").unwrap();
     std::fs::write(ok.join("util_2.luau"), "return 2").unwrap();
 
     let loaded = load_plugins(&[r.to_path_buf()]);
     for (id, _, needle) in &cases {
-        let s = loaded.summaries.iter().find(|s| s.id == *id).unwrap_or_else(|| panic!("summary for {id}"));
-        let err = s.error.clone().unwrap_or_else(|| panic!("{id} should fail"));
+        let s = loaded
+            .summaries
+            .iter()
+            .find(|s| s.id == *id)
+            .unwrap_or_else(|| panic!("summary for {id}"));
+        let err = s
+            .error
+            .clone()
+            .unwrap_or_else(|| panic!("{id} should fail"));
         assert!(err.contains(needle), "{id}: {err}");
     }
     assert_eq!(loaded.factories.len(), 1);
@@ -1408,14 +1789,36 @@ fn same_hub_rejects_far_companions_and_multiple_takes_all() {
     let lcd_a = TransportInfo::Usb(usb_info("lcd-a", 0x1cbe, 0x0006, &[1, 7, 2]));
 
     // A far LED is not taken at all (optional role -> plan without it).
-    let plan = f.plan(&primary, &[primary.clone(), led_far.clone()]).unwrap();
+    let plan = f
+        .plan(&primary, &[primary.clone(), led_far.clone()])
+        .unwrap();
     assert_eq!(plan.endpoints.len(), 1);
 
-    let plan = f.plan(&primary, &[primary.clone(), lcd_b.clone(), led_far, led_near.clone(), lcd_a.clone()]).unwrap();
-    let roles: Vec<_> = plan.endpoints.iter().map(|e| (e.role.as_str(), e.info.path())).collect();
+    let plan = f
+        .plan(
+            &primary,
+            &[
+                primary.clone(),
+                lcd_b.clone(),
+                led_far,
+                led_near.clone(),
+                lcd_a.clone(),
+            ],
+        )
+        .unwrap();
+    let roles: Vec<_> = plan
+        .endpoints
+        .iter()
+        .map(|e| (e.role.as_str(), e.info.path()))
+        .collect();
     assert_eq!(
         roles,
-        vec![("main", primary.path()), ("led", led_near.path()), ("lcd", lcd_a.path()), ("lcd", lcd_b.path())],
+        vec![
+            ("main", primary.path()),
+            ("led", led_near.path()),
+            ("lcd", lcd_a.path()),
+            ("lcd", lcd_b.path())
+        ],
         "multiple role takes every match ordered by path"
     );
 }
@@ -1439,11 +1842,19 @@ return M
         usb_endpoint("lcd", usb_info("lcd-a", 0x1cbe, 0x0006, &[2]), &st),
         usb_endpoint("lcd", usb_info("lcd-b", 0x1cbe, 0x0006, &[3]), &st),
     ];
-    f.create(eps, &Default::default()).unwrap_or_else(|e| panic!("create: {e}"));
+    f.create(eps, &Default::default())
+        .unwrap_or_else(|e| panic!("create: {e}"));
 
     // With no endpoint of the multiple role the plugin still gets an empty array.
     let script = "local M = {}\nfunction M.probe(dev, c) assert(type(c.lcd) == 'table' and #c.lcd == 0) return { name = 'm' } end\nreturn M";
     let (_t2, f) = load_one(MULTI_MANIFEST, script);
-    f.create(vec![usb_endpoint("main", usb_info("main", 0x0416, 0x8040, &[1]), &st)], &Default::default())
-        .unwrap_or_else(|e| panic!("create: {e}"));
+    f.create(
+        vec![usb_endpoint(
+            "main",
+            usb_info("main", 0x0416, 0x8040, &[1]),
+            &st,
+        )],
+        &Default::default(),
+    )
+    .unwrap_or_else(|e| panic!("create: {e}"));
 }

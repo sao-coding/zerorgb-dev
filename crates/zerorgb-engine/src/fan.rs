@@ -43,7 +43,10 @@ impl FanEvaluator {
         match policy {
             FanPolicy::Hardware => {
                 self.held = None;
-                FanDecision { percent: None, reason: "hardware control".into() }
+                FanDecision {
+                    percent: None,
+                    reason: "hardware control".into(),
+                }
             }
             FanPolicy::Fixed { percent } => {
                 self.held = None;
@@ -84,7 +87,11 @@ impl FanEvaluator {
         }
         points.sort_by(|a, b| a.0.total_cmp(&b.0));
 
-        let hyst = if curve.hysteresis_c.is_finite() { curve.hysteresis_c.max(0.0) } else { 0.0 };
+        let hyst = if curve.hysteresis_c.is_finite() {
+            curve.hysteresis_c.max(0.0)
+        } else {
+            0.0
+        };
         let mut held_note = "";
         let percent = match self.held {
             Some((held_temp, held_pct)) if temp < held_temp && held_temp - temp <= hyst => {
@@ -97,7 +104,11 @@ impl FanEvaluator {
                 p
             }
         };
-        finish(percent, format!("curve {temp:.1}°C -> {percent}%{held_note}"), channel)
+        finish(
+            percent,
+            format!("curve {temp:.1}°C -> {percent}%{held_note}"),
+            channel,
+        )
     }
 }
 
@@ -141,7 +152,10 @@ fn finish(percent: u8, mut reason: String, ch: &FanChannelInfo) -> FanDecision {
     if limited != percent {
         reason.push_str(&format!("; clamped to {note}"));
     }
-    FanDecision { percent: Some(limited), reason }
+    FanDecision {
+        percent: Some(limited),
+        reason,
+    }
 }
 
 #[cfg(test)]
@@ -165,14 +179,27 @@ mod tests {
 
     fn snap(temp: f32, at: Instant) -> SensorSnapshot {
         let mut s = SensorSnapshot::default();
-        s.readings.insert(KEY.into(), SensorReading { value: temp, unit: SensorUnit::Celsius, at });
+        s.readings.insert(
+            KEY.into(),
+            SensorReading {
+                value: temp,
+                unit: SensorUnit::Celsius,
+                at,
+            },
+        );
         s
     }
 
     fn curve(points: &[(f32, u8)]) -> FanPolicy {
         FanPolicy::Curve(FanCurve {
             sensor: KEY.into(),
-            points: points.iter().map(|&(t, p)| CurvePoint { temp_c: t, percent: p }).collect(),
+            points: points
+                .iter()
+                .map(|&(t, p)| CurvePoint {
+                    temp_c: t,
+                    percent: p,
+                })
+                .collect(),
             fallback_percent: 80,
             hysteresis_c: 2.0,
         })
@@ -186,7 +213,12 @@ mod tests {
     #[test]
     fn hardware_sends_nothing() {
         let now = Instant::now();
-        let d = FanEvaluator::new().evaluate(&FanPolicy::Hardware, &ch(), &SensorSnapshot::default(), now);
+        let d = FanEvaluator::new().evaluate(
+            &FanPolicy::Hardware,
+            &ch(),
+            &SensorSnapshot::default(),
+            now,
+        );
         assert_eq!(d.percent, None);
     }
 
@@ -195,8 +227,16 @@ mod tests {
         let now = Instant::now();
         let s = SensorSnapshot::default();
         let mut ev = FanEvaluator::new();
-        assert_eq!(ev.evaluate(&FanPolicy::Fixed { percent: 55 }, &ch(), &s, now).percent, Some(55));
-        assert_eq!(ev.evaluate(&FanPolicy::Fixed { percent: 250 }, &ch(), &s, now).percent, Some(100));
+        assert_eq!(
+            ev.evaluate(&FanPolicy::Fixed { percent: 55 }, &ch(), &s, now)
+                .percent,
+            Some(55)
+        );
+        assert_eq!(
+            ev.evaluate(&FanPolicy::Fixed { percent: 250 }, &ch(), &s, now)
+                .percent,
+            Some(100)
+        );
         let mut c = ch();
         c.min_percent = 30;
         c.allow_zero = false;
@@ -229,13 +269,25 @@ mod tests {
         let mut ev = FanEvaluator::new();
         let mut c = ch();
         c.is_pump = true;
-        assert_eq!(ev.evaluate(&FanPolicy::Fixed { percent: 0 }, &c, &s, now).percent, Some(PUMP_MIN_PERCENT));
+        assert_eq!(
+            ev.evaluate(&FanPolicy::Fixed { percent: 0 }, &c, &s, now)
+                .percent,
+            Some(PUMP_MIN_PERCENT)
+        );
         let d = ev.evaluate(&FanPolicy::Fixed { percent: 10 }, &c, &s, now);
         assert_eq!(d.percent, Some(PUMP_MIN_PERCENT));
         assert!(d.reason.contains("clamped"));
         c.min_percent = 60;
-        assert_eq!(ev.evaluate(&FanPolicy::Fixed { percent: 50 }, &c, &s, now).percent, Some(60));
-        assert_eq!(ev.evaluate(&FanPolicy::Fixed { percent: 90 }, &c, &s, now).percent, Some(90));
+        assert_eq!(
+            ev.evaluate(&FanPolicy::Fixed { percent: 50 }, &c, &s, now)
+                .percent,
+            Some(60)
+        );
+        assert_eq!(
+            ev.evaluate(&FanPolicy::Fixed { percent: 90 }, &c, &s, now)
+                .percent,
+            Some(90)
+        );
     }
 
     #[test]
@@ -244,10 +296,22 @@ mod tests {
         let c = ch();
         let mut ev = FanEvaluator::new();
         assert_eq!(run(&mut ev, &pol, &c, 10.0).percent, Some(20));
-        assert_eq!(run(&mut FanEvaluator::new(), &pol, &c, 30.0).percent, Some(20));
-        assert_eq!(run(&mut FanEvaluator::new(), &pol, &c, 45.0).percent, Some(40));
-        assert_eq!(run(&mut FanEvaluator::new(), &pol, &c, 70.0).percent, Some(80));
-        assert_eq!(run(&mut FanEvaluator::new(), &pol, &c, 95.0).percent, Some(100));
+        assert_eq!(
+            run(&mut FanEvaluator::new(), &pol, &c, 30.0).percent,
+            Some(20)
+        );
+        assert_eq!(
+            run(&mut FanEvaluator::new(), &pol, &c, 45.0).percent,
+            Some(40)
+        );
+        assert_eq!(
+            run(&mut FanEvaluator::new(), &pol, &c, 70.0).percent,
+            Some(80)
+        );
+        assert_eq!(
+            run(&mut FanEvaluator::new(), &pol, &c, 95.0).percent,
+            Some(100)
+        );
     }
 
     #[test]
@@ -264,15 +328,24 @@ mod tests {
         let now = Instant::now();
         let mut ev = FanEvaluator::new();
         let d = ev.evaluate(&pol, &c, &SensorSnapshot::default(), now);
-        assert_eq!((d.percent, d.reason.starts_with("fallback:")), (Some(80), true));
+        assert_eq!(
+            (d.percent, d.reason.starts_with("fallback:")),
+            (Some(80), true)
+        );
 
         if let Some(old) = now.checked_sub(SENSOR_MAX_AGE + Duration::from_secs(1)) {
             let d = ev.evaluate(&pol, &c, &snap(40.0, old), now);
-            assert_eq!((d.percent, d.reason.starts_with("fallback:")), (Some(80), true));
+            assert_eq!(
+                (d.percent, d.reason.starts_with("fallback:")),
+                (Some(80), true)
+            );
         }
         for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             let d = ev.evaluate(&pol, &c, &snap(bad, now), now);
-            assert_eq!((d.percent, d.reason.starts_with("fallback:")), (Some(80), true));
+            assert_eq!(
+                (d.percent, d.reason.starts_with("fallback:")),
+                (Some(80), true)
+            );
         }
     }
 
@@ -346,7 +419,16 @@ mod tests {
     fn zero_hysteresis_follows_curve() {
         let pol = FanPolicy::Curve(FanCurve {
             sensor: KEY.into(),
-            points: vec![CurvePoint { temp_c: 30.0, percent: 0 }, CurvePoint { temp_c: 80.0, percent: 100 }],
+            points: vec![
+                CurvePoint {
+                    temp_c: 30.0,
+                    percent: 0,
+                },
+                CurvePoint {
+                    temp_c: 80.0,
+                    percent: 100,
+                },
+            ],
             fallback_percent: 100,
             hysteresis_c: 0.0,
         });

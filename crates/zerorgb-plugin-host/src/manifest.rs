@@ -19,7 +19,8 @@ pub fn valid_module_name(name: &str) -> bool {
     let b = name.as_bytes();
     (1..=32).contains(&b.len())
         && b[0].is_ascii_lowercase()
-        && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_')
+        && b.iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_')
 }
 
 /// Transport a match / companion rule applies to.
@@ -119,7 +120,10 @@ pub struct I2cSelector {
 
 impl I2cSelector {
     fn is_empty(&self) -> bool {
-        self.subsys_vid.is_none() && self.subsys_pid.is_none() && self.port.is_none() && self.address.is_none()
+        self.subsys_vid.is_none()
+            && self.subsys_pid.is_none()
+            && self.port.is_none()
+            && self.address.is_none()
     }
 }
 
@@ -154,21 +158,29 @@ impl Selector {
 
     /// USB interface to claim (0 when unspecified).
     fn claim_interface(&self) -> u8 {
-        self.interface.and_then(|i| u8::try_from(i).ok()).unwrap_or(0)
+        self.interface
+            .and_then(|i| u8::try_from(i).ok())
+            .unwrap_or(0)
     }
 
     fn validate(&self, what: &str) -> Result<(), String> {
         if self.transport == TransportKind::I2c {
             if self.usage_page.is_some() || self.interface.is_some() {
-                return Err(format!("{what}: `usage_page` / `interface` are not valid for transport \"i2c\""));
+                return Err(format!(
+                    "{what}: `usage_page` / `interface` are not valid for transport \"i2c\""
+                ));
             }
             if self.i2c.subsys_vid.is_none() || self.i2c.subsys_pid.is_none() {
-                return Err(format!("{what}: transport \"i2c\" requires `subsys_vid` and `subsys_pid`"));
+                return Err(format!(
+                    "{what}: transport \"i2c\" requires `subsys_vid` and `subsys_pid`"
+                ));
             }
             match self.i2c.address {
                 None => return Err(format!("{what}: transport \"i2c\" requires `address`")),
                 Some(a) if !(0x08..=0x77).contains(&a) => {
-                    return Err(format!("{what}: I2C `address` must be a 7-bit address in 0x08..=0x77"))
+                    return Err(format!(
+                        "{what}: I2C `address` must be a 7-bit address in 0x08..=0x77"
+                    ))
                 }
                 Some(_) => {}
             }
@@ -179,7 +191,9 @@ impl Selector {
         }
         if self.transport == TransportKind::Usb {
             if self.usage_page.is_some() {
-                return Err(format!("{what}: `usage_page` is only valid for transport \"hid\""));
+                return Err(format!(
+                    "{what}: `usage_page` is only valid for transport \"hid\""
+                ));
             }
             if let Some(i) = self.interface {
                 if !(0..=255).contains(&i) {
@@ -287,7 +301,10 @@ impl CompanionRule {
 }
 
 fn valid_role(role: &str) -> bool {
-    !role.is_empty() && role.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+    !role.is_empty()
+        && role
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
 impl Manifest {
@@ -317,7 +334,9 @@ impl Manifest {
         }
         for p in &self.permissions {
             if !KNOWN_PERMISSIONS.contains(&p.as_str()) {
-                return Err(format!("unknown permission {p:?} (supported: {KNOWN_PERMISSIONS:?})"));
+                return Err(format!(
+                    "unknown permission {p:?} (supported: {KNOWN_PERMISSIONS:?})"
+                ));
             }
         }
         if self.permissions.is_empty() {
@@ -353,10 +372,15 @@ impl Manifest {
                 return Err(format!("{what}: role must match [a-z0-9_]+"));
             }
             if c.role == zerorgb_core::PRIMARY_ROLE {
-                return Err(format!("{what}: role {:?} is reserved for the primary endpoint", c.role));
+                return Err(format!(
+                    "{what}: role {:?} is reserved for the primary endpoint",
+                    c.role
+                ));
             }
             if c.transport == TransportKind::I2c {
-                return Err(format!("{what}: transport \"i2c\" cannot be used for companions"));
+                return Err(format!(
+                    "{what}: transport \"i2c\" cannot be used for companions"
+                ));
             }
             c.selector().validate(&what)?;
             if !granted(c.transport) {
@@ -366,16 +390,26 @@ impl Manifest {
                     c.transport.permission()
                 ));
             }
-            if let Some(other) = self.companions.iter().find(|o| o.role == c.role && o.required != c.required) {
+            if let Some(other) = self
+                .companions
+                .iter()
+                .find(|o| o.role == c.role && o.required != c.required)
+            {
                 return Err(format!(
                     "{what}: entries of role {:?} must agree on `required` (found {} and {})",
                     other.role, c.required, other.required
                 ));
             }
             if c.same_hub && c.transport != TransportKind::Usb {
-                return Err(format!("{what}: `same_hub` is only valid for transport \"usb\""));
+                return Err(format!(
+                    "{what}: `same_hub` is only valid for transport \"usb\""
+                ));
             }
-            if let Some(other) = self.companions.iter().find(|o| o.role == c.role && o.multiple != c.multiple) {
+            if let Some(other) = self
+                .companions
+                .iter()
+                .find(|o| o.role == c.role && o.multiple != c.multiple)
+            {
                 return Err(format!(
                     "{what}: entries of role {:?} must agree on `multiple` (found {} and {})",
                     other.role, c.multiple, other.multiple
@@ -385,7 +419,9 @@ impl Manifest {
         let entry = Path::new(&self.entry);
         let safe = !self.entry.is_empty()
             && entry.is_relative()
-            && entry.components().all(|c| matches!(c, Component::Normal(_)));
+            && entry
+                .components()
+                .all(|c| matches!(c, Component::Normal(_)));
         if !safe {
             return Err(format!(
                 "invalid entry path {:?}: must be a relative path inside the plugin directory",
@@ -393,11 +429,16 @@ impl Manifest {
             ));
         }
         if self.modules.len() > MAX_MODULES {
-            return Err(format!("`modules` lists {} modules, at most {MAX_MODULES} are allowed", self.modules.len()));
+            return Err(format!(
+                "`modules` lists {} modules, at most {MAX_MODULES} are allowed",
+                self.modules.len()
+            ));
         }
         for (i, name) in self.modules.iter().enumerate() {
             if !valid_module_name(name) {
-                return Err(format!("invalid module name {name:?}: must match [a-z][a-z0-9_]{{0,31}}"));
+                return Err(format!(
+                    "invalid module name {name:?}: must match [a-z][a-z0-9_]{{0,31}}"
+                ));
             }
             if self.modules[..i].contains(name) {
                 return Err(format!("module {name:?} is listed twice in `modules`"));
@@ -431,7 +472,9 @@ impl Manifest {
 
     /// May a driver run without this role (`required = false`)? Unknown roles are not optional.
     pub fn role_is_optional(&self, role: &str) -> bool {
-        self.companions.iter().any(|c| c.role == role && !c.required)
+        self.companions
+            .iter()
+            .any(|c| c.role == role && !c.required)
     }
 
     /// Companion roles in manifest order (each role once).

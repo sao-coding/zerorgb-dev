@@ -310,3 +310,133 @@ export interface ProfilesPayload {
   active: string | null;
   profiles: ProfileMeta[];
 }
+
+// ---- local http api ----
+export interface HttpApiConfig {
+  enabled: boolean;
+  port: number;
+  allow_lan: boolean;
+  allowed_origins: string[];
+}
+
+export type HttpApiStatus =
+  | { state: "disabled" }
+  | { state: "listening"; addr: string }
+  | { state: "error"; message: string };
+
+export interface HttpApiInfo {
+  config: HttpApiConfig;
+  status: HttpApiStatus;
+  token: string | null;
+}
+
+// ---- mqtt ----
+export type MqttLightPreset = "ha_json" | "wled" | "tasmota" | "generic_template";
+
+export interface MqttLightConfig {
+  id: string;
+  name: string;
+  enabled: boolean;
+  preset: MqttLightPreset;
+  command_topic: string;
+  state_topic?: string | null;
+  payload_template?: string | null;
+  max_hz: number;
+  effects?: string[];
+  brightness_scale?: number | null;
+}
+
+export type DiscoverySource =
+  | "zigbee2mqtt"
+  | "tasmota"
+  | "wled_mqtt"
+  | "wled_mdns"
+  | "mqtt_discovery";
+
+export interface DiscoveredMqttLight {
+  id: string;
+  name: string;
+  command_topic: string;
+  state_topic?: string | null;
+  preset: MqttLightPreset;
+  source: DiscoverySource;
+  effects?: string[];
+  brightness_scale?: number | null;
+  origin: string;
+}
+
+export type MqttMode = "external" | "built_in";
+
+export interface BuiltinBrokerConfig {
+  enabled: boolean;
+  port: number;
+  lan: boolean;
+  username: string;
+  password?: string | null;
+}
+
+export interface BrokerClient {
+  client_id: string;
+  /** Remote socket address as seen by the broker. */
+  remote_addr: string;
+  /** Unix time (seconds) when the broker accepted the connection. */
+  connected_at: number;
+}
+
+export interface BrokerStatus {
+  listening: boolean;
+  port?: number | null;
+  lan: boolean;
+  clients: BrokerClient[];
+  error?: string | null;
+}
+
+export interface MqttConfig {
+  version?: number;
+  enabled: boolean;
+  mode: MqttMode;
+  builtin: BuiltinBrokerConfig;
+  host: string;
+  port: number;
+  username?: string | null;
+  password?: string | null;
+  tls: boolean;
+  tls_allow_self_signed: boolean;
+  client_id: string;
+  zigbee2mqtt_base_topic: string;
+  wled_topic_prefix: string;
+  discovery_prefix: string;
+  lights: MqttLightConfig[];
+}
+
+export type MqttStatus =
+  | { state: "disconnected" }
+  | { state: "connecting"; attempt: number; last_error?: string | null }
+  | { state: "connected" }
+  | { state: "error"; message: string };
+
+// ---- openrgb compatible server ----
+export interface OpenRgbConfig {
+  enabled: boolean;
+  port: number;
+  allow_lan: boolean;
+  keep_last_colors: boolean;
+}
+
+export type OpenRgbStatus =
+  | { state: "disabled" }
+  | { state: "listening"; addr: string }
+  | { state: "error"; message: string };
+
+export interface OpenRgbClient {
+  id: number;
+  name: string;
+  addr: string;
+  protocol_version: number;
+}
+
+export interface OpenRgbInfo {
+  config: OpenRgbConfig;
+  status: OpenRgbStatus;
+  clients: OpenRgbClient[];
+}

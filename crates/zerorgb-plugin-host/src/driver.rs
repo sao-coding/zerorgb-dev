@@ -7,13 +7,15 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 use zerorgb_core::device::HARDWARE_EFFECT_PREFIX;
 use zerorgb_core::display::{DisplayInfo, DisplayShape, EncodedImage, ImageFormat};
-use zerorgb_core::settings::{DeviceSettings, SettingDescriptor, SettingKind, SettingOption, SettingValue};
 use zerorgb_core::lighting::{EffectDescriptor, LightingMode};
 use zerorgb_core::sensor::SensorUnit;
+use zerorgb_core::settings::{
+    DeviceSettings, SettingDescriptor, SettingKind, SettingOption, SettingValue,
+};
 use zerorgb_core::transport::TransportInfo;
 use zerorgb_core::{
-    DeviceDriver, DeviceId, DeviceInfo, Error, FanChannelInfo, LightingFrame, OpenedEndpoint, Result,
-    SensorInfo, ZoneInfo, ZoneKind, PRIMARY_ROLE,
+    DeviceDriver, DeviceId, DeviceInfo, Error, FanChannelInfo, LightingFrame, OpenedEndpoint,
+    Result, SensorInfo, ZoneInfo, ZoneKind, PRIMARY_ROLE,
 };
 
 /// Table returned by `probe(dev, companions, settings)`.
@@ -160,18 +162,36 @@ fn build_displays(plugin: &str, descs: Vec<DisplayDesc>) -> Result<Vec<DisplayIn
     for d in descs {
         for (what, v) in [("width", d.width), ("height", d.height)] {
             if !(1..=MAX_DISPLAY_EDGE).contains(&v) {
-                return Err(bad(plugin, format!("probe: display {:?} has invalid {what} {v} (1..={MAX_DISPLAY_EDGE})", d.id)));
+                return Err(bad(
+                    plugin,
+                    format!(
+                        "probe: display {:?} has invalid {what} {v} (1..={MAX_DISPLAY_EDGE})",
+                        d.id
+                    ),
+                ));
             }
         }
         let max_fps = d.max_fps.unwrap_or(20);
         if !(1..=MAX_DISPLAY_FPS).contains(&max_fps) {
-            return Err(bad(plugin, format!("probe: display {:?} max_fps {max_fps} out of range 1..={MAX_DISPLAY_FPS}", d.id)));
+            return Err(bad(
+                plugin,
+                format!(
+                    "probe: display {:?} max_fps {max_fps} out of range 1..={MAX_DISPLAY_FPS}",
+                    d.id
+                ),
+            ));
         }
         let shape = match d.shape.as_deref().unwrap_or("rect") {
             "rect" => DisplayShape::Rect,
             "circle" => DisplayShape::Circle,
             other => {
-                return Err(bad(plugin, format!("probe: display {:?} has unknown shape {other:?} (rect|circle)", d.id)))
+                return Err(bad(
+                    plugin,
+                    format!(
+                        "probe: display {:?} has unknown shape {other:?} (rect|circle)",
+                        d.id
+                    ),
+                ))
             }
         };
         let format = match d.format.as_deref().unwrap_or("jpeg") {
@@ -181,18 +201,36 @@ fn build_displays(plugin: &str, descs: Vec<DisplayDesc>) -> Result<Vec<DisplayIn
             other => {
                 return Err(bad(
                     plugin,
-                    format!("probe: display {:?} has unknown format {other:?} (jpeg|rgb888|rgb565le)", d.id),
+                    format!(
+                        "probe: display {:?} has unknown format {other:?} (jpeg|rgb888|rgb565le)",
+                        d.id
+                    ),
                 ))
             }
         };
         if d.max_bytes == Some(0) {
-            return Err(bad(plugin, format!("probe: display {:?} max_bytes must be positive", d.id)));
+            return Err(bad(
+                plugin,
+                format!("probe: display {:?} max_bytes must be positive", d.id),
+            ));
         }
         if d.keepalive_ms.is_some_and(|k| !(100..=60_000).contains(&k)) {
-            return Err(bad(plugin, format!("probe: display {:?} keepalive_ms out of range 100..=60000", d.id)));
+            return Err(bad(
+                plugin,
+                format!(
+                    "probe: display {:?} keepalive_ms out of range 100..=60000",
+                    d.id
+                ),
+            ));
         }
         if !matches!(d.rotation, 0 | 90 | 180 | 270) {
-            return Err(bad(plugin, format!("probe: display {:?} rotation must be 0, 90, 180 or 270", d.id)));
+            return Err(bad(
+                plugin,
+                format!(
+                    "probe: display {:?} rotation must be 0, 90, 180 or 270",
+                    d.id
+                ),
+            ));
         }
         out.push(DisplayInfo {
             name: d.name.unwrap_or_else(|| d.id.clone()),
@@ -216,23 +254,40 @@ fn build_settings(plugin: &str, descs: Vec<SettingDesc>) -> Result<Vec<SettingDe
     let mut out = Vec::new();
     for s in descs {
         let key = s.key;
-        if key.is_empty() || !key.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') {
-            return Err(bad(plugin, format!("probe: setting key {key:?} must match [a-z0-9_]+")));
+        if key.is_empty()
+            || !key
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        {
+            return Err(bad(
+                plugin,
+                format!("probe: setting key {key:?} must match [a-z0-9_]+"),
+            ));
         }
         if !seen.insert(key.clone()) {
             return Err(bad(plugin, format!("probe: duplicate setting key {key:?}")));
         }
         let (kind, default) = match s.kind.as_str() {
-            "bool" => (SettingKind::Bool, s.default.unwrap_or(SettingValue::Bool(false))),
+            "bool" => (
+                SettingKind::Bool,
+                s.default.unwrap_or(SettingValue::Bool(false)),
+            ),
             "int" => {
                 let (Some(min), Some(max)) = (s.min, s.max) else {
-                    return Err(bad(plugin, format!("probe: int setting {key:?} needs min and max (whole numbers)")));
+                    return Err(bad(
+                        plugin,
+                        format!("probe: int setting {key:?} needs min and max (whole numbers)"),
+                    ));
                 };
                 if min > max {
-                    return Err(bad(plugin, format!("probe: int setting {key:?} has min > max")));
+                    return Err(bad(
+                        plugin,
+                        format!("probe: int setting {key:?} has min > max"),
+                    ));
                 }
-                let default =
-                    s.default.ok_or_else(|| bad(plugin, format!("probe: setting {key:?} needs a default")))?;
+                let default = s.default.ok_or_else(|| {
+                    bad(plugin, format!("probe: setting {key:?} needs a default"))
+                })?;
                 (SettingKind::Int { min, max }, default)
             }
             "choice" => {
@@ -240,19 +295,32 @@ fn build_settings(plugin: &str, descs: Vec<SettingDesc>) -> Result<Vec<SettingDe
                 let mut options = Vec::new();
                 for o in s.options {
                     if !values.insert(o.value.clone()) {
-                        return Err(bad(plugin, format!("probe: setting {key:?} has duplicate option {:?}", o.value)));
+                        return Err(bad(
+                            plugin,
+                            format!("probe: setting {key:?} has duplicate option {:?}", o.value),
+                        ));
                     }
-                    options.push(SettingOption { name: o.name.unwrap_or_else(|| o.value.clone()), value: o.value });
+                    options.push(SettingOption {
+                        name: o.name.unwrap_or_else(|| o.value.clone()),
+                        value: o.value,
+                    });
                 }
                 if options.is_empty() {
-                    return Err(bad(plugin, format!("probe: choice setting {key:?} needs options")));
+                    return Err(bad(
+                        plugin,
+                        format!("probe: choice setting {key:?} needs options"),
+                    ));
                 }
-                let default =
-                    s.default.ok_or_else(|| bad(plugin, format!("probe: setting {key:?} needs a default")))?;
+                let default = s.default.ok_or_else(|| {
+                    bad(plugin, format!("probe: setting {key:?} needs a default"))
+                })?;
                 (SettingKind::Choice { options }, default)
             }
             other => {
-                return Err(bad(plugin, format!("probe: setting {key:?} has unknown type {other:?} (bool|int|choice)")))
+                return Err(bad(
+                    plugin,
+                    format!("probe: setting {key:?} has unknown type {other:?} (bool|int|choice)"),
+                ))
             }
         };
         let descriptor = SettingDescriptor {
@@ -262,13 +330,20 @@ fn build_settings(plugin: &str, descs: Vec<SettingDesc>) -> Result<Vec<SettingDe
             kind,
             default,
         };
-        descriptor.validate(&descriptor.default).map_err(|e| bad(plugin, format!("probe: invalid default: {e}")))?;
+        descriptor
+            .validate(&descriptor.default)
+            .map_err(|e| bad(plugin, format!("probe: invalid default: {e}")))?;
         out.push(descriptor);
     }
     Ok(out)
 }
 
-fn build_info(plugin: &str, primary: &TransportInfo, d: Descriptor, fallback_name: &str) -> Result<DeviceInfo> {
+fn build_info(
+    plugin: &str,
+    primary: &TransportInfo,
+    d: Descriptor,
+    fallback_name: &str,
+) -> Result<DeviceInfo> {
     check_unique(plugin, "zone", d.zones.iter().map(|z| z.id.as_str()))?;
     check_unique(plugin, "fan", d.fans.iter().map(|f| f.id.as_str()))?;
     check_unique(plugin, "sensor", d.sensors.iter().map(|s| s.id.as_str()))?;
@@ -279,7 +354,10 @@ fn build_info(plugin: &str, primary: &TransportInfo, d: Descriptor, fallback_nam
     let mut zones = Vec::new();
     for z in d.zones {
         if z.leds == 0 || z.leds > MAX_LEDS_PER_ZONE {
-            return Err(bad(plugin, format!("probe: zone {:?} has invalid leds {}", z.id, z.leds)));
+            return Err(bad(
+                plugin,
+                format!("probe: zone {:?} has invalid leds {}", z.id, z.leds),
+            ));
         }
         let kind = match z.kind.as_deref().unwrap_or("linear") {
             "linear" => ZoneKind::Linear,
@@ -292,19 +370,27 @@ fn build_info(plugin: &str, primary: &TransportInfo, d: Descriptor, fallback_nam
                         format!("probe: matrix zone {:?} needs width*height == leds", z.id),
                     ));
                 }
-                ZoneKind::Matrix { width: w, height: h }
+                ZoneKind::Matrix {
+                    width: w,
+                    height: h,
+                }
             }
             other => {
                 return Err(bad(
                     plugin,
-                    format!("probe: zone {:?} has unknown kind {other:?} (linear|single|matrix)", z.id),
+                    format!(
+                        "probe: zone {:?} has unknown kind {other:?} (linear|single|matrix)",
+                        z.id
+                    ),
                 ))
             }
         };
         let mut seen_fx = HashSet::new();
         let mut hardware_effects = Vec::new();
         for fx in z.hardware_effects {
-            if !fx.id.starts_with(HARDWARE_EFFECT_PREFIX) || fx.id.len() == HARDWARE_EFFECT_PREFIX.len() {
+            if !fx.id.starts_with(HARDWARE_EFFECT_PREFIX)
+                || fx.id.len() == HARDWARE_EFFECT_PREFIX.len()
+            {
                 return Err(bad(
                     plugin,
                     format!(
@@ -314,10 +400,18 @@ fn build_info(plugin: &str, primary: &TransportInfo, d: Descriptor, fallback_nam
                 ));
             }
             if !seen_fx.insert(fx.id.clone()) {
-                return Err(bad(plugin, format!("probe: zone {:?}: duplicate hardware effect id {:?}", z.id, fx.id)));
+                return Err(bad(
+                    plugin,
+                    format!(
+                        "probe: zone {:?}: duplicate hardware effect id {:?}",
+                        z.id, fx.id
+                    ),
+                ));
             }
             hardware_effects.push(EffectDescriptor {
-                name: fx.name.unwrap_or_else(|| fx.id[HARDWARE_EFFECT_PREFIX.len()..].to_owned()),
+                name: fx
+                    .name
+                    .unwrap_or_else(|| fx.id[HARDWARE_EFFECT_PREFIX.len()..].to_owned()),
                 id: fx.id,
                 color_count: fx.colors,
                 uses_speed: fx.speed,
@@ -336,7 +430,10 @@ fn build_info(plugin: &str, primary: &TransportInfo, d: Descriptor, fallback_nam
     let mut fans = Vec::new();
     for f in d.fans {
         if f.min_percent > 100 {
-            return Err(bad(plugin, format!("probe: fan {:?} min_percent > 100", f.id)));
+            return Err(bad(
+                plugin,
+                format!("probe: fan {:?} min_percent > 100", f.id),
+            ));
         }
         fans.push(FanChannelInfo {
             name: f.name.unwrap_or_else(|| f.id.clone()),
@@ -360,10 +457,16 @@ fn build_info(plugin: &str, primary: &TransportInfo, d: Descriptor, fallback_nam
 
     let max_fps = d.max_fps.unwrap_or(30);
     if !(1..=240).contains(&max_fps) {
-        return Err(bad(plugin, format!("probe: max_fps {max_fps} out of range 1..=240")));
+        return Err(bad(
+            plugin,
+            format!("probe: max_fps {max_fps} out of range 1..=240"),
+        ));
     }
 
-    let key = primary.serial_number().filter(|s| !s.is_empty()).unwrap_or_else(|| primary.path());
+    let key = primary
+        .serial_number()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| primary.path());
     Ok(DeviceInfo {
         id: DeviceId::new(plugin, key),
         name: d.name.unwrap_or_else(|| fallback_name.to_string()),
@@ -427,28 +530,40 @@ impl PluginDriver {
         settings: &DeviceSettings,
     ) -> Result<Self> {
         let mut endpoints = endpoints.into_iter();
-        let primary = endpoints
-            .next()
-            .ok_or_else(|| Error::InvalidArgument("driver needs at least the primary endpoint".into()))?;
+        let primary = endpoints.next().ok_or_else(|| {
+            Error::InvalidArgument("driver needs at least the primary endpoint".into())
+        })?;
         if primary.role != PRIMARY_ROLE {
             return Err(Error::InvalidArgument(format!(
                 "first endpoint must have role {PRIMARY_ROLE:?}, got {:?}",
                 primary.role
             )));
         }
-        let PluginCode { entry, bytecode, modules, multiple_roles } = code;
+        let PluginCode {
+            entry,
+            bytecode,
+            modules,
+            multiple_roles,
+        } = code;
         let vm = Vm::new(plugin, modules).map_err(|e| bad(plugin, format!("vm setup: {e}")))?;
         let setup = |e: mlua::Error| bad(plugin, format!("vm setup: {e}"));
         let primary_info = primary.info.clone();
         let dev = vm.make_dev(primary.handle, primary.info).map_err(setup)?;
         let companions = vm.lua.create_table().map_err(setup)?;
         for role in multiple_roles {
-            companions.set(role.as_str(), vm.lua.create_table().map_err(setup)?).map_err(setup)?;
+            companions
+                .set(role.as_str(), vm.lua.create_table().map_err(setup)?)
+                .map_err(setup)?;
         }
         for ep in endpoints {
             let multiple = multiple_roles.contains(&ep.role);
-            if ep.role == PRIMARY_ROLE || (!multiple && companions.contains_key(ep.role.as_str()).map_err(setup)?) {
-                return Err(Error::InvalidArgument(format!("duplicate endpoint role {:?}", ep.role)));
+            if ep.role == PRIMARY_ROLE
+                || (!multiple && companions.contains_key(ep.role.as_str()).map_err(setup)?)
+            {
+                return Err(Error::InvalidArgument(format!(
+                    "duplicate endpoint role {:?}",
+                    ep.role
+                )));
             }
             let companion = vm.make_dev(ep.handle, ep.info).map_err(setup)?;
             if multiple {
@@ -476,9 +591,16 @@ impl PluginDriver {
             .map_err(|e| vm.map_err("load", &e))?
             .ok_or_else(|| bad(plugin, "module has no `probe` function"))?;
         let settings_table = settings_to_lua(&vm.lua, settings).map_err(setup)?;
-        let desc: Value = vm.call("probe", SLOW_BUDGET, &probe, (&dev, &companions, &settings_table))?;
+        let desc: Value = vm.call(
+            "probe",
+            SLOW_BUDGET,
+            &probe,
+            (&dev, &companions, &settings_table),
+        )?;
         if matches!(desc, Value::Nil | Value::Boolean(false)) {
-            return Err(Error::Unsupported(format!("plugin {plugin} declined this device")));
+            return Err(Error::Unsupported(format!(
+                "plugin {plugin} declined this device"
+            )));
         }
         if !matches!(desc, Value::Table(_)) {
             return Err(bad(plugin, "probe must return a descriptor table or nil"));
@@ -495,22 +617,40 @@ impl PluginDriver {
         let opt = |name: &str| optional_fn(&module, name).map_err(|e| vm.map_err("load", &e));
         let render_fn = opt("render")?;
         if render_fn.is_none() && !info.zones.is_empty() {
-            return Err(bad(plugin, "module declares zones but has no `render` function"));
+            return Err(bad(
+                plugin,
+                "module declares zones but has no `render` function",
+            ));
         }
         let apply_mode_fn = opt("apply_mode")?;
         let flush_fn = opt("flush")?;
-        let (set_fan_fn, read_fans_fn, read_sensors_fn, shutdown_fn) =
-            (opt("set_fan")?, opt("read_fans")?, opt("read_sensors")?, opt("shutdown")?);
+        let (set_fan_fn, read_fans_fn, read_sensors_fn, shutdown_fn) = (
+            opt("set_fan")?,
+            opt("read_fans")?,
+            opt("read_sensors")?,
+            opt("shutdown")?,
+        );
         let (display_fn, display_brightness_fn) = (opt("display")?, opt("set_display_brightness")?);
         if display_fn.is_none() && !info.displays.is_empty() {
-            return Err(bad(plugin, "module declares displays but has no `display` function"));
+            return Err(bad(
+                plugin,
+                "module declares displays but has no `display` function",
+            ));
         }
         if display_brightness_fn.is_none() && info.displays.iter().any(|d| d.has_brightness) {
-            return Err(bad(plugin, "a display declares brightness but module has no `set_display_brightness`"));
+            return Err(bad(
+                plugin,
+                "a display declares brightness but module has no `set_display_brightness`",
+            ));
         }
 
         if let Some(init) = opt("init")? {
-            vm.call::<_, ()>("init", SLOW_BUDGET, &init, (&dev, &companions, &settings_table))?;
+            vm.call::<_, ()>(
+                "init",
+                SLOW_BUDGET,
+                &init,
+                (&dev, &companions, &settings_table),
+            )?;
         }
 
         let mut zone_buffers = HashMap::new();
@@ -552,7 +692,12 @@ impl PluginDriver {
     }
 
     /// Parse `{ id = number }` return tables, keeping only ids declared in the descriptor.
-    fn number_map(&self, what: &str, value: Value, known: impl Fn(&str) -> bool) -> Result<HashMap<String, f64>> {
+    fn number_map(
+        &self,
+        what: &str,
+        value: Value,
+        known: impl Fn(&str) -> bool,
+    ) -> Result<HashMap<String, f64>> {
         let t = match value {
             Value::Nil => return Ok(HashMap::new()),
             Value::Table(t) => t,
@@ -600,7 +745,8 @@ impl DeviceDriver for PluginDriver {
                         )));
                     }
                     self.scratch.clear();
-                    self.scratch.extend(colors.iter().flat_map(|c| [c.r, c.g, c.b]));
+                    self.scratch
+                        .extend(colors.iter().flat_map(|c| [c.r, c.g, c.b]));
                     let buf = &self.zone_buffers[&z.id];
                     buf.write_bytes(0, &self.scratch);
                     self.frame_table
@@ -628,31 +774,43 @@ impl DeviceDriver for PluginDriver {
             .find(|z| z.id == zone)
             .ok_or_else(|| Error::NotFound(format!("zone {zone:?}")))?;
         let hw_id = match mode {
-            LightingMode::Effect { effect, .. } if effect.starts_with(HARDWARE_EFFECT_PREFIX) => Some(effect.as_str()),
+            LightingMode::Effect { effect, .. } if effect.starts_with(HARDWARE_EFFECT_PREFIX) => {
+                Some(effect.as_str())
+            }
             _ => None,
         };
         if let Some(id) = hw_id {
             if !zone_info.hardware_effects.iter().any(|e| e.id == id) {
-                return Err(Error::InvalidArgument(format!("zone {zone:?} has no hardware effect {id:?}")));
+                return Err(Error::InvalidArgument(format!(
+                    "zone {zone:?} has no hardware effect {id:?}"
+                )));
             }
         }
         let Some(f) = self.apply_mode_fn.clone() else {
             return match hw_id {
-                Some(id) => Err(Error::Unsupported(format!("plugin has no apply_mode, cannot run {id:?}"))),
+                Some(id) => Err(Error::Unsupported(format!(
+                    "plugin has no apply_mode, cannot run {id:?}"
+                ))),
                 None => Ok(false),
             };
         };
         let table = mode_to_lua(&self.vm.lua, mode).map_err(|e| self.lua_err("apply_mode", e))?;
-        let accepted: Value = self.vm.call("apply_mode", SLOW_BUDGET, &f, (&self.dev, zone, table))?;
+        let accepted: Value =
+            self.vm
+                .call("apply_mode", SLOW_BUDGET, &f, (&self.dev, zone, table))?;
         let accepted = !matches!(accepted, Value::Nil | Value::Boolean(false));
         match (accepted, hw_id) {
-            (false, Some(id)) => Err(Error::Unsupported(format!("plugin declined hardware effect {id:?}"))),
+            (false, Some(id)) => Err(Error::Unsupported(format!(
+                "plugin declined hardware effect {id:?}"
+            ))),
             (accepted, _) => Ok(accepted),
         }
     }
 
     fn flush_lighting(&mut self) -> Result<()> {
-        let Some(f) = self.flush_fn.clone() else { return Ok(()) };
+        let Some(f) = self.flush_fn.clone() else {
+            return Ok(());
+        };
         self.vm.call::<_, ()>("flush", SLOW_BUDGET, &f, &self.dev)
     }
 
@@ -663,8 +821,12 @@ impl DeviceDriver for PluginDriver {
         if !self.info.fans.iter().any(|c| c.id == channel) {
             return Err(Error::NotFound(format!("fan channel {channel:?}")));
         }
-        self.vm
-            .call::<_, ()>("set_fan", self.fast, &f, (&self.dev, channel, percent.min(100)))
+        self.vm.call::<_, ()>(
+            "set_fan",
+            self.fast,
+            &f,
+            (&self.dev, channel, percent.min(100)),
+        )
     }
 
     fn read_fan_rpm(&mut self) -> Result<HashMap<String, u32>> {
@@ -673,7 +835,9 @@ impl DeviceDriver for PluginDriver {
         };
         let ret: Value = self.vm.call("read_fans", self.fast, &f, &self.dev)?;
         let fans = &self.info.fans;
-        let map = self.number_map("read_fans", ret, |k| fans.iter().any(|c| c.id == k && c.has_rpm))?;
+        let map = self.number_map("read_fans", ret, |k| {
+            fans.iter().any(|c| c.id == k && c.has_rpm)
+        })?;
         Ok(map
             .into_iter()
             .map(|(k, v)| (k, v.max(0.0).round().min(f64::from(u32::MAX)) as u32))
@@ -711,7 +875,12 @@ impl DeviceDriver for PluginDriver {
             .lua
             .create_buffer(&image.data)
             .map_err(|e| self.lua_err("display", e))?;
-        self.vm.call::<_, ()>("display", self.display_budget, &f, (&self.dev, display, buf))
+        self.vm.call::<_, ()>(
+            "display",
+            self.display_budget,
+            &f,
+            (&self.dev, display, buf),
+        )
     }
 
     fn set_display_brightness(&mut self, display: &str, percent: u8) -> Result<()> {
@@ -724,12 +893,20 @@ impl DeviceDriver for PluginDriver {
         let (true, Some(f)) = (info.has_brightness, self.display_brightness_fn.clone()) else {
             return Err(Error::Unsupported("display brightness".into()));
         };
-        self.vm.call::<_, ()>("set_display_brightness", self.fast, &f, (&self.dev, display, percent.min(100)))
+        self.vm.call::<_, ()>(
+            "set_display_brightness",
+            self.fast,
+            &f,
+            (&self.dev, display, percent.min(100)),
+        )
     }
 
     fn shutdown(&mut self) {
         if let Some(f) = self.shutdown_fn.take() {
-            if let Err(e) = self.vm.call::<_, ()>("shutdown", SLOW_BUDGET, &f, &self.dev) {
+            if let Err(e) = self
+                .vm
+                .call::<_, ()>("shutdown", SLOW_BUDGET, &f, &self.dev)
+            {
                 tracing::warn!(plugin = %self.vm.plugin, "shutdown failed: {e}");
             }
         }

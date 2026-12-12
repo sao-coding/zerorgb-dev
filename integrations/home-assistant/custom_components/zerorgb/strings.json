@@ -1,0 +1,82 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Connect to zerorgb",
+        "description": "In zerorgb open Settings → Local API, turn on the API (and Allow LAN access if Home Assistant runs on another machine), then copy the token.",
+        "data": {
+          "host": "[%key:common::config_flow::data::host%]",
+          "port": "[%key:common::config_flow::data::port%]",
+          "token": "API token"
+        }
+      },
+      "discovery_confirm": {
+        "title": "Set up zerorgb",
+        "description": "Found zerorgb on {name} ({host}). Enter the API token from Settings → Local API.",
+        "data": {
+          "token": "API token"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate zerorgb",
+        "description": "The token for {host} was rejected (it may have been regenerated). Enter the current token.",
+        "data": {
+          "token": "API token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
+      "invalid_auth": "[%key:common::config_flow::error::invalid_auth%]",
+      "unsupported_version": "This zerorgb version speaks an API version this integration does not support.",
+      "unknown": "[%key:common::config_flow::error::unknown%]"
+    },
+    "abort": {
+      "already_configured": "[%key:common::config_flow::abort::already_configured_device%]",
+      "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]",
+      "wrong_device": "The token belongs to a different zerorgb installation.",
+      "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "zerorgb options",
+        "data": {
+          "telemetry": "Live fan telemetry (RPM about once per second)"
+        },
+        "data_description": {
+          "telemetry": "Turn off to reduce updates; fan RPM then refreshes only every 30 seconds."
+        }
+      }
+    }
+  },
+  "entity": {
+    "light": {
+      "all_lights": { "name": "All lights" }
+    },
+    "button": {
+      "rescan": { "name": "Rescan devices" }
+    },
+    "select": {
+      "display_mode": { "name": "{display} mode", "state": { "off": "Off", "color": "Color", "media": "Media" } },
+      "display_rotation": { "name": "{display} rotation" },
+      "profile": { "name": "Profile" }
+    },
+    "number": {
+      "display_brightness": { "name": "{display} brightness" }
+    },
+    "text": {
+      "display_media_path": { "name": "{display} media path" }
+    },
+    "sensor": {
+      "fan_rpm": { "name": "{fan} speed" }
+    }
+  },
+  "exceptions": {
+    "unknown_effect": { "message": "Unknown effect {effect}." },
+    "no_media_path": { "message": "Set the media path first, then choose media mode." },
+    "unknown_profile": { "message": "Unknown profile." }
+  }
+}

@@ -209,7 +209,9 @@ pub fn parse_smbios_type17(table: &[u8]) -> Vec<SmbiosDimmInfo> {
             while str_pos < table.len() && table[str_pos] != 0 {
                 str_pos += 1;
             }
-            let s = String::from_utf8_lossy(&table[start..str_pos]).trim().to_owned();
+            let s = String::from_utf8_lossy(&table[start..str_pos])
+                .trim()
+                .to_owned();
             strings.push(s);
             if str_pos < table.len() {
                 str_pos += 1; // consume NUL
@@ -351,7 +353,9 @@ impl SmbusBus for VirtualSmbusBus {
 
     fn write_quick(&self, addr: u8, read_write: bool) -> Result<()> {
         check_smbus_addr(addr, true)?;
-        self.log.lock().push(SmbusTransfer::WriteQuick { addr, read_write });
+        self.log
+            .lock()
+            .push(SmbusTransfer::WriteQuick { addr, read_write });
         self.slave.lock().write_quick(addr, read_write)
     }
 
@@ -369,31 +373,41 @@ impl SmbusBus for VirtualSmbusBus {
 
     fn read_byte_data(&self, addr: u8, cmd: u8) -> Result<u8> {
         check_smbus_addr(addr, false)?;
-        self.log.lock().push(SmbusTransfer::ReadByteData { addr, cmd });
+        self.log
+            .lock()
+            .push(SmbusTransfer::ReadByteData { addr, cmd });
         self.slave.lock().read_byte_data(addr, cmd)
     }
 
     fn write_byte_data(&self, addr: u8, cmd: u8, val: u8) -> Result<()> {
         check_smbus_addr(addr, true)?;
-        self.log.lock().push(SmbusTransfer::WriteByteData { addr, cmd, val });
+        self.log
+            .lock()
+            .push(SmbusTransfer::WriteByteData { addr, cmd, val });
         self.slave.lock().write_byte_data(addr, cmd, val)
     }
 
     fn read_word_data(&self, addr: u8, cmd: u8) -> Result<u16> {
         check_smbus_addr(addr, false)?;
-        self.log.lock().push(SmbusTransfer::ReadWordData { addr, cmd });
+        self.log
+            .lock()
+            .push(SmbusTransfer::ReadWordData { addr, cmd });
         self.slave.lock().read_word_data(addr, cmd)
     }
 
     fn write_word_data(&self, addr: u8, cmd: u8, val: u16) -> Result<()> {
         check_smbus_addr(addr, true)?;
-        self.log.lock().push(SmbusTransfer::WriteWordData { addr, cmd, val });
+        self.log
+            .lock()
+            .push(SmbusTransfer::WriteWordData { addr, cmd, val });
         self.slave.lock().write_word_data(addr, cmd, val)
     }
 
     fn read_block_data(&self, addr: u8, cmd: u8) -> Result<Vec<u8>> {
         check_smbus_addr(addr, false)?;
-        self.log.lock().push(SmbusTransfer::ReadBlockData { addr, cmd });
+        self.log
+            .lock()
+            .push(SmbusTransfer::ReadBlockData { addr, cmd });
         self.slave.lock().read_block_data(addr, cmd)
     }
 

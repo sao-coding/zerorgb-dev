@@ -1,0 +1,28 @@
+[package]
+name = "zerorgb-mqtt"
+description = "External MQTT RGB light driver and broker/mDNS discovery for zerorgb"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+zerorgb-api.workspace = true
+zerorgb-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
+rumqttc = { version = "0.25", features = ["use-rustls"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+hostname = "0.4"
+mdns-sd = "0.22"
+rand = "0.8"
+rumqttd = { version = "0.20", default-features = false, features = ["use-rustls"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects"] }

@@ -32,7 +32,10 @@ pub async fn serve(cp: Arc<dyn ControlPlane>, pipe_name: &str) -> io::Result<()>
 
 #[cfg(not(windows))]
 fn unsupported() -> io::Error {
-    io::Error::new(io::ErrorKind::Unsupported, "named pipes are only supported on Windows")
+    io::Error::new(
+        io::ErrorKind::Unsupported,
+        "named pipes are only supported on Windows",
+    )
 }
 
 #[cfg(windows)]
@@ -43,7 +46,9 @@ mod windows {
     const ERROR_PIPE_BUSY: i32 = 231;
 
     pub(super) async fn serve(cp: Arc<dyn ControlPlane>, pipe_name: &str) -> io::Result<()> {
-        let mut server = ServerOptions::new().first_pipe_instance(true).create(pipe_name)?;
+        let mut server = ServerOptions::new()
+            .first_pipe_instance(true)
+            .create(pipe_name)?;
         tracing::info!("listening on {pipe_name}");
         loop {
             if let Err(e) = server.connect().await {
@@ -65,13 +70,18 @@ mod windows {
         }
     }
 
-    pub(super) async fn open(pipe_name: &str) -> io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
+    pub(super) async fn open(
+        pipe_name: &str,
+    ) -> io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
         // All instances busy: retry briefly (the server creates a new instance per client).
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
             match ClientOptions::new().open(pipe_name) {
                 Ok(c) => return Ok(c),
-                Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) && tokio::time::Instant::now() < deadline => {
+                Err(e)
+                    if e.raw_os_error() == Some(ERROR_PIPE_BUSY)
+                        && tokio::time::Instant::now() < deadline =>
+                {
                     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
                 }
                 Err(e) => return Err(e),
@@ -107,14 +117,20 @@ where
                     .ok()
                     .and_then(|v| v.get("id").and_then(serde_json::Value::as_u64))
                     .unwrap_or(0);
-                let error = ApiError::new(ErrorCode::InvalidArgument, format!("malformed message: {e}"));
+                let error = ApiError::new(
+                    ErrorCode::InvalidArgument,
+                    format!("malformed message: {e}"),
+                );
                 write_msg(&mut w, &ServerMessage::Error { id, error }).await?;
                 continue;
             }
         };
         let id = msg.id;
         let reply = match msg.body {
-            ClientBody::Hello { wire_version, client } => {
+            ClientBody::Hello {
+                wire_version,
+                client,
+            } => {
                 if client == CLI_CLIENT_NAME {
                     origin = Origin::Cli;
                 }
@@ -124,8 +140,13 @@ where
                         server_version: env!("CARGO_PKG_VERSION").to_owned(),
                     }
                 } else {
-                    let msg = format!("wire version {wire_version} not supported (server speaks {WIRE_VERSION})");
-                    ServerMessage::Error { id, error: ApiError::new(ErrorCode::Unsupported, msg) }
+                    let msg = format!(
+                        "wire version {wire_version} not supported (server speaks {WIRE_VERSION})"
+                    );
+                    ServerMessage::Error {
+                        id,
+                        error: ApiError::new(ErrorCode::Unsupported, msg),
+                    }
                 }
             }
             ClientBody::Execute(cmd) => match cp.execute(cmd, origin) {
@@ -148,7 +169,11 @@ where
     Ok(())
 }
 
-async fn stream_events<R, W>(mut rx: broadcast::Receiver<Event>, mut lines: Lines<R>, mut w: W) -> io::Result<()>
+async fn stream_events<R, W>(
+    mut rx: broadcast::Receiver<Event>,
+    mut lines: Lines<R>,
+    mut w: W,
+) -> io::Result<()>
 where
     R: tokio::io::AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -216,7 +241,10 @@ impl PipeClient {
         client
             .send(ClientMessage {
                 id: 0,
-                body: ClientBody::Hello { wire_version: WIRE_VERSION, client: client_name.to_owned() },
+                body: ClientBody::Hello {
+                    wire_version: WIRE_VERSION,
+                    client: client_name.to_owned(),
+                },
             })
             .await?;
         loop {
@@ -282,7 +310,9 @@ impl PipeClient {
         loop {
             let msg = self.read_msg().await?.ok_or(io::ErrorKind::UnexpectedEof)?;
             let reply_id = match &msg {
-                ServerMessage::Ok { id } | ServerMessage::Response { id, .. } | ServerMessage::Error { id, .. } => *id,
+                ServerMessage::Ok { id }
+                | ServerMessage::Response { id, .. }
+                | ServerMessage::Error { id, .. } => *id,
                 // Events / stray hellos are not replies.
                 _ => continue,
             };
@@ -301,11 +331,15 @@ impl PipeClient {
 
     async fn read_msg(&mut self) -> io::Result<Option<ServerMessage>> {
         loop {
-            let Some(line) = self.reader.next_line().await? else { return Ok(None) };
+            let Some(line) = self.reader.next_line().await? else {
+                return Ok(None);
+            };
             if line.trim().is_empty() {
                 continue;
             }
-            return serde_json::from_str(&line).map(Some).map_err(|e| invalid_data(format!("bad server message: {e}")));
+            return serde_json::from_str(&line)
+                .map(Some)
+                .map_err(|e| invalid_data(format!("bad server message: {e}")));
         }
     }
 }

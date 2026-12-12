@@ -40,12 +40,17 @@ pub fn profile_apply(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<(), ApiError> {
+    apply_profile(&app, &state, id)
+}
+
+/// Shared by the UI command and the HTTP API.
+pub fn apply_profile(app: &AppHandle, state: &AppState, id: String) -> Result<(), ApiError> {
     let profile = state.profiles.get(&id)?;
     let rt = state.runtime()?;
     let touched = apply::apply(rt, &profile);
-    profiles::emit_device_states(&app, rt, &touched);
+    profiles::emit_device_states(app, rt, &touched);
     state.profiles.set_active(Some(id))?;
-    notify(&app, &state);
+    notify(app, state);
     Ok(())
 }
 

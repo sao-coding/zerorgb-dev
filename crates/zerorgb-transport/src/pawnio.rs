@@ -55,7 +55,11 @@ mod win {
             return PAWNIO_SLEEPMODE_ALWAYSBUSY;
         }
         match trimmed.parse::<u64>() {
-            Ok(v @ (PAWNIO_SLEEPMODE_ALWAYSBUSY | PAWNIO_SLEEPMODE_SHORTBUSY | PAWNIO_SLEEPMODE_ALWAYSSLEEP)) => v,
+            Ok(
+                v @ (PAWNIO_SLEEPMODE_ALWAYSBUSY
+                | PAWNIO_SLEEPMODE_SHORTBUSY
+                | PAWNIO_SLEEPMODE_ALWAYSSLEEP),
+            ) => v,
             _ => {
                 tracing::warn!(
                     value = raw,
@@ -340,10 +344,7 @@ mod win {
                 )
             };
             if hr != 0 {
-                return Err(map_hr(
-                    name.to_str().unwrap_or("pawnio_execute"),
-                    hr,
-                ));
+                return Err(map_hr(name.to_str().unwrap_or("pawnio_execute"), hr));
             }
             Ok(ret_size)
         }
@@ -510,14 +511,9 @@ mod win {
         let mut out = [0u64; 3];
         exec.execute(c"ioctl_identity", &[], &mut out)?;
         let raw_name = out[0].to_le_bytes();
-        let ctrl = String::from_utf8_lossy(
-            raw_name
-                .split(|&b| b == 0)
-                .next()
-                .unwrap_or(&raw_name),
-        )
-        .trim()
-        .to_owned();
+        let ctrl = String::from_utf8_lossy(raw_name.split(|&b| b == 0).next().unwrap_or(&raw_name))
+            .trim()
+            .to_owned();
         let io_base = out[1] as u16;
         let ids = out[2];
         let vendor_id = (ids & 0xFFFF) as u16;

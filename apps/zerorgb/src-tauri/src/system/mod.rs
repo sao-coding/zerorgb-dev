@@ -31,6 +31,15 @@ pub fn open_window(app: &AppHandle) {
 
 pub fn quit(app: &AppHandle) {
     if let Some(state) = app.try_state::<AppState>() {
+        if let Some(mqtt) = &state.mqtt {
+            mqtt.shutdown();
+        }
+        if let Some(http) = &state.http {
+            http.shutdown();
+        }
+        if let Some(o) = &state.openrgb {
+            o.shutdown();
+        }
         if let Some(rt) = &state.runtime {
             rt.shutdown();
         }
@@ -96,6 +105,14 @@ pub fn config_dir() -> Option<std::path::PathBuf> {
     Some(directories::BaseDirs::new()?.config_dir().join("zerorgb"))
 }
 
+/// Default log filter: info for every zerorgb crate (EnvFilter targets are module-path prefixes,
+/// so there is no wildcard; keep this list in step with the workspace crates), warn otherwise.
+const DEFAULT_LOG_FILTER: &str = "warn,zerorgb=info,zerorgb_api=info,zerorgb_core=info,\
+zerorgb_display=info,zerorgb_engine=info,zerorgb_http=info,zerorgb_mqtt=info,\
+zerorgb_nvapi_i2c=info,zerorgb_openrgb=info,zerorgb_pipe=info,zerorgb_plugin=info,\
+zerorgb_plugin_host=info,zerorgb_ram=info,zerorgb_runtime=info,zerorgb_transport=info,\
+zerorgb_app=info,zerorgb_lib=info";
+
 /// Log to `%APPDATA%\zerorgb\logs\zerorgb.log.<date>` (daily rotation, 7 files kept).
 /// Filter with `RUST_LOG`; default is info for zerorgb crates and plugins, warn otherwise.
 pub fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
@@ -108,9 +125,8 @@ pub fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
         .build(&dir)
         .ok()?;
     let (writer, guard) = tracing_appender::non_blocking(appender);
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-        EnvFilter::new("warn,zerorgb=info,zerorgb_plugin=info,zerorgb_runtime=info,zerorgb_transport=info,zerorgb_app=info,zerorgb_lib=info")
-    });
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_FILTER));
     tracing_subscriber::registry()
         .with(filter)
         .with(fmt::layer().with_writer(writer).with_ansi(false))

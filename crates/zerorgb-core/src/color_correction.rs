@@ -149,7 +149,12 @@ impl ColorCorrectionLut {
                 g[i] = v;
                 b[i] = v;
             }
-            return Self { identity: true, r, g, b };
+            return Self {
+                identity: true,
+                r,
+                g,
+                b,
+            };
         }
         let m = corr.multipliers();
         for i in 0..256 {
@@ -158,7 +163,12 @@ impl ColorCorrectionLut {
             g[i] = (v * m[1]).round().clamp(0.0, 255.0) as u8;
             b[i] = (v * m[2]).round().clamp(0.0, 255.0) as u8;
         }
-        Self { identity: false, r, g, b }
+        Self {
+            identity: false,
+            r,
+            g,
+            b,
+        }
     }
 
     #[inline]
@@ -199,11 +209,20 @@ mod tests {
 
     #[test]
     fn lower_k_reduces_blue_and_never_exceeds_input() {
-        let warm = ColorCorrection { temperature_k: 2700, ..Default::default() };
+        let warm = ColorCorrection {
+            temperature_k: 2700,
+            ..Default::default()
+        };
         let m = warm.multipliers();
-        assert!(m[2] < m[1] && m[1] < m[0], "expected b < g < r at 2700K: {m:?}");
+        assert!(
+            m[2] < m[1] && m[1] < m[0],
+            "expected b < g < r at 2700K: {m:?}"
+        );
         for &k in &[2000u16, 2700, 4000, 6500, 9000, 10000] {
-            let cc = ColorCorrection { temperature_k: k, ..Default::default() };
+            let cc = ColorCorrection {
+                temperature_k: k,
+                ..Default::default()
+            };
             let lut = cc.lut();
             let c = Rgb::new(200, 180, 220);
             let out = cc.apply(c);
@@ -214,14 +233,34 @@ mod tests {
 
     #[test]
     fn gain_zero_zeroes_channel_and_validation_rejects_out_of_range() {
-        let cc = ColorCorrection { temperature_k: 6500, gain_r: 100, gain_g: 0, gain_b: 50 };
+        let cc = ColorCorrection {
+            temperature_k: 6500,
+            gain_r: 100,
+            gain_g: 0,
+            gain_b: 50,
+        };
         let out = cc.apply(Rgb::new(200, 200, 200));
         assert_eq!(out, Rgb::new(200, 0, 100));
         assert_eq!(cc.lut().apply(Rgb::new(200, 200, 200)), out);
 
-        assert!(ColorCorrection { temperature_k: 1999, ..Default::default() }.validate().is_err());
-        assert!(ColorCorrection { temperature_k: 10001, ..Default::default() }.validate().is_err());
-        assert!(ColorCorrection { gain_r: 101, ..Default::default() }.validate().is_err());
+        assert!(ColorCorrection {
+            temperature_k: 1999,
+            ..Default::default()
+        }
+        .validate()
+        .is_err());
+        assert!(ColorCorrection {
+            temperature_k: 10001,
+            ..Default::default()
+        }
+        .validate()
+        .is_err());
+        assert!(ColorCorrection {
+            gain_r: 101,
+            ..Default::default()
+        }
+        .validate()
+        .is_err());
         assert!(cc.validate().is_ok());
     }
 

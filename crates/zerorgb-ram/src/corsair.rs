@@ -127,15 +127,78 @@ struct CorsairHwDef {
 }
 
 const HW_EFFECTS: &[CorsairHwDef] = &[
-    CorsairHwDef { id: "hw:color_shift", name: "Color Shift", mode: MODE_COLOR_SHIFT, colors: 2, speed: true, dir: false },
-    CorsairHwDef { id: "hw:color_pulse", name: "Color Pulse", mode: MODE_COLOR_PULSE, colors: 2, speed: true, dir: false },
-    CorsairHwDef { id: "hw:rainbow_wave", name: "Rainbow Wave", mode: MODE_RAINBOW_WAVE, colors: 0, speed: true, dir: true },
-    CorsairHwDef { id: "hw:color_wave", name: "Color Wave", mode: MODE_COLOR_WAVE, colors: 2, speed: true, dir: true },
-    CorsairHwDef { id: "hw:visor", name: "Visor", mode: MODE_VISOR, colors: 2, speed: true, dir: true },
-    CorsairHwDef { id: "hw:rain", name: "Rain", mode: MODE_RAIN, colors: 2, speed: true, dir: true },
-    CorsairHwDef { id: "hw:marquee", name: "Marquee", mode: MODE_MARQUEE, colors: 1, speed: true, dir: false },
-    CorsairHwDef { id: "hw:rainbow", name: "Rainbow", mode: MODE_RAINBOW, colors: 0, speed: true, dir: false },
-    CorsairHwDef { id: "hw:sequential", name: "Sequential", mode: MODE_SEQUENTIAL, colors: 1, speed: true, dir: true },
+    CorsairHwDef {
+        id: "hw:color_shift",
+        name: "Color Shift",
+        mode: MODE_COLOR_SHIFT,
+        colors: 2,
+        speed: true,
+        dir: false,
+    },
+    CorsairHwDef {
+        id: "hw:color_pulse",
+        name: "Color Pulse",
+        mode: MODE_COLOR_PULSE,
+        colors: 2,
+        speed: true,
+        dir: false,
+    },
+    CorsairHwDef {
+        id: "hw:rainbow_wave",
+        name: "Rainbow Wave",
+        mode: MODE_RAINBOW_WAVE,
+        colors: 0,
+        speed: true,
+        dir: true,
+    },
+    CorsairHwDef {
+        id: "hw:color_wave",
+        name: "Color Wave",
+        mode: MODE_COLOR_WAVE,
+        colors: 2,
+        speed: true,
+        dir: true,
+    },
+    CorsairHwDef {
+        id: "hw:visor",
+        name: "Visor",
+        mode: MODE_VISOR,
+        colors: 2,
+        speed: true,
+        dir: true,
+    },
+    CorsairHwDef {
+        id: "hw:rain",
+        name: "Rain",
+        mode: MODE_RAIN,
+        colors: 2,
+        speed: true,
+        dir: true,
+    },
+    CorsairHwDef {
+        id: "hw:marquee",
+        name: "Marquee",
+        mode: MODE_MARQUEE,
+        colors: 1,
+        speed: true,
+        dir: false,
+    },
+    CorsairHwDef {
+        id: "hw:rainbow",
+        name: "Rainbow",
+        mode: MODE_RAINBOW,
+        colors: 0,
+        speed: true,
+        dir: false,
+    },
+    CorsairHwDef {
+        id: "hw:sequential",
+        name: "Sequential",
+        mode: MODE_SEQUENTIAL,
+        colors: 1,
+        speed: true,
+        dir: true,
+    },
 ];
 
 /// Read-only probe for modern Corsair DRAM controller (Vengeance Pro/DDR5, Dominator).
@@ -186,7 +249,10 @@ pub fn detect(
                 }
                 Ok(None) => {}
                 Err(e) => {
-                    tracing::warn!("Corsair DRAM init at {}@0x{addr:02X} failed: {e}", bus.info().path);
+                    tracing::warn!(
+                        "Corsair DRAM init at {}@0x{addr:02X} failed: {e}",
+                        bus.info().path
+                    );
                 }
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -194,9 +260,9 @@ pub fn detect(
     }
 
     // Legacy single-zone Corsair Vengeance DDR4: only probe if SMBIOS reports Corsair DDR4.
-    let has_corsair_ddr4 = smbios.iter().any(|d| {
-        d.memory_type == 0x1A && d.manufacturer.to_ascii_lowercase().contains("corsair")
-    });
+    let has_corsair_ddr4 = smbios
+        .iter()
+        .any(|d| d.memory_type == 0x1A && d.manufacturer.to_ascii_lowercase().contains("corsair"));
     if has_corsair_ddr4 {
         for slot in spd_slots.iter().filter(|s| s.memory_type == Some(12)) {
             for addr in [slot.spd_addr + 8, slot.spd_addr.saturating_sub(0x40) + 8] {
@@ -268,7 +334,10 @@ fn init_modern(bus: Arc<dyn SmbusBus>, addr: u8) -> Result<Option<Box<dyn Device
         .collect();
 
     let info = DeviceInfo {
-        id: DeviceId::new(CORSAIR_PLUGIN_ID, &format!("{}/0x{addr:02x}", bus.info().path)),
+        id: DeviceId::new(
+            CORSAIR_PLUGIN_ID,
+            &format!("{}/0x{addr:02x}", bus.info().path),
+        ),
         name: format!("{} @ 0x{addr:02X}", device.name),
         vendor: "Corsair".into(),
         plugin_id: CORSAIR_PLUGIN_ID.into(),
@@ -321,15 +390,19 @@ impl CorsairDramDriver {
     }
 
     fn write_binary_config(&self, config_id: u8, payload: &[u8]) -> Result<()> {
-        self.bus.write_byte_data(self.addr, REG_RESET_BUFFER, 0x00)?;
-        self.bus.write_byte_data(self.addr, REG_BINARY_START, 0x00)?;
+        self.bus
+            .write_byte_data(self.addr, REG_RESET_BUFFER, 0x00)?;
+        self.bus
+            .write_byte_data(self.addr, REG_BINARY_START, 0x00)?;
         for &b in payload {
-            self.bus.write_byte_data(self.addr, REG_SET_BINARY_DATA, b)?;
+            self.bus
+                .write_byte_data(self.addr, REG_SET_BINARY_DATA, b)?;
         }
         let calc_crc = CRC8.checksum(payload);
         let dev_crc = self.bus.read_byte_data(self.addr, REG_GET_CHECKSUM)?;
         if calc_crc == dev_crc {
-            self.bus.write_byte_data(self.addr, REG_WRITE_CONFIGURATION, config_id)?;
+            self.bus
+                .write_byte_data(self.addr, REG_WRITE_CONFIGURATION, config_id)?;
             self.wait_ready();
         }
         Ok(())
@@ -382,7 +455,11 @@ impl CorsairDramDriver {
             pkt.push(crc);
 
             let first = pkt.len().min(SMBUS_BLOCK_MAX);
-            if self.bus.write_block_data(self.addr, REG_COLOR_BUFFER_BLOCK_1, &pkt[..first]).is_ok() {
+            if self
+                .bus
+                .write_block_data(self.addr, REG_COLOR_BUFFER_BLOCK_1, &pkt[..first])
+                .is_ok()
+            {
                 if pkt.len() > SMBUS_BLOCK_MAX {
                     self.bus.write_block_data(
                         self.addr,
@@ -510,7 +587,10 @@ struct CorsairLegacyDriver {
 impl CorsairLegacyDriver {
     fn new(bus: Arc<dyn SmbusBus>, addr: u8) -> Self {
         let info = DeviceInfo {
-            id: DeviceId::new(CORSAIR_PLUGIN_ID, &format!("legacy/{}/0x{addr:02x}", bus.info().path)),
+            id: DeviceId::new(
+                CORSAIR_PLUGIN_ID,
+                &format!("legacy/{}/0x{addr:02x}", bus.info().path),
+            ),
             name: format!("Corsair Vengeance RGB DDR4 @ 0x{addr:02X}"),
             vendor: "Corsair".into(),
             plugin_id: CORSAIR_PLUGIN_ID.into(),
@@ -532,7 +612,8 @@ impl CorsairLegacyDriver {
     }
 
     fn set_color(&self, c: Rgb) -> Result<()> {
-        self.bus.write_byte_data(self.addr, LEGACY_CMD_FADE_TIME, 0x00)?;
+        self.bus
+            .write_byte_data(self.addr, LEGACY_CMD_FADE_TIME, 0x00)?;
         self.bus.write_byte_data(self.addr, LEGACY_CMD_RED, c.r)?;
         self.bus.write_byte_data(self.addr, LEGACY_CMD_GREEN, c.g)?;
         self.bus.write_byte_data(self.addr, LEGACY_CMD_BLUE, c.b)?;
@@ -658,7 +739,10 @@ mod tests {
         let mut drivers = detect(&bus, &[], &[], &mut claimed);
         assert_eq!(drivers.len(), 1);
         assert_eq!(drivers[0].info().zones[0].led_count, 12);
-        assert!(drivers[0].info().name.contains("Dominator Titanium RGB DDR5"));
+        assert!(drivers[0]
+            .info()
+            .name
+            .contains("Dominator Titanium RGB DDR5"));
 
         let mut cols = vec![Rgb::BLACK; 12];
         cols[0] = Rgb::new(11, 22, 33);
@@ -669,7 +753,11 @@ mod tests {
         let block1 = transfers
             .iter()
             .find_map(|t| match t {
-                zerorgb_transport::SmbusTransfer::WriteBlockData { cmd: REG_COLOR_BUFFER_BLOCK_1, data, .. } => Some(data),
+                zerorgb_transport::SmbusTransfer::WriteBlockData {
+                    cmd: REG_COLOR_BUFFER_BLOCK_1,
+                    data,
+                    ..
+                } => Some(data),
                 _ => None,
             })
             .unwrap();

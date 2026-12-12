@@ -9,19 +9,25 @@
 //! (never from a device worker) and the `plugin_run` harness calls the very same functions, so
 //! plugin authors see exactly the bytes the app would send.
 
-mod gauge;
-mod panel;
-mod glyphs;
 mod font;
+mod gauge;
+mod glyphs;
+mod panel;
 
-pub use gauge::{default_gauge_label, preview_gauge_jpeg, render_gauge, GaugeCache, GaugeKey, GaugeParams, GaugeRenderer, FrameCache, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES};
-pub use panel::{preview_panel_jpeg, render_panel, PanelKey, PanelParams, PanelRenderer};
 pub use font::has_system_font;
+pub use gauge::{
+    default_gauge_label, preview_gauge_jpeg, render_gauge, FrameCache, GaugeCache, GaugeKey,
+    GaugeParams, GaugeRenderer, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES,
+};
+pub use panel::{preview_panel_jpeg, render_panel, PanelKey, PanelParams, PanelRenderer};
 
 use image::codecs::gif::GifDecoder;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::{self, FilterType};
-use image::{AnimationDecoder, DynamicImage, ImageDecoder, ImageReader, Limits, Rgb as ImgRgb, RgbImage, RgbaImage};
+use image::{
+    AnimationDecoder, DynamicImage, ImageDecoder, ImageReader, Limits, Rgb as ImgRgb, RgbImage,
+    RgbaImage,
+};
 use std::io::{BufReader, Cursor};
 use std::path::Path;
 use std::sync::Arc;
@@ -100,7 +106,9 @@ pub struct MediaOptions {
 
 impl Default for MediaOptions {
     fn default() -> Self {
-        Self { cache_limit: DEFAULT_CACHE_LIMIT }
+        Self {
+            cache_limit: DEFAULT_CACHE_LIMIT,
+        }
     }
 }
 
@@ -136,9 +144,14 @@ fn flatten(img: RgbaImage) -> RgbImage {
 
 /// Open `path` as a lazily decoded frame sequence. Stills yield exactly one frame with zero delay.
 fn open_source(path: &Path) -> Result<FrameIter> {
-    let io_err = |e: std::io::Error| RenderError::Io { path: path.display().to_string(), message: e.to_string() };
+    let io_err = |e: std::io::Error| RenderError::Io {
+        path: path.display().to_string(),
+        message: e.to_string(),
+    };
     let file = std::fs::File::open(path).map_err(io_err)?;
-    let mut reader = ImageReader::new(BufReader::new(file)).with_guessed_format().map_err(io_err)?;
+    let mut reader = ImageReader::new(BufReader::new(file))
+        .with_guessed_format()
+        .map_err(io_err)?;
     reader.limits(limits());
     match reader.format() {
         Some(image::ImageFormat::Gif) => {
@@ -158,9 +171,14 @@ fn open_source(path: &Path) -> Result<FrameIter> {
             let orientation = decoder.orientation().map_err(decode_err)?;
             let mut img = DynamicImage::from_decoder(decoder).map_err(decode_err)?;
             img.apply_orientation(orientation);
-            Ok(Box::new(std::iter::once(Ok((flatten(img.into_rgba8()), Duration::ZERO)))))
+            Ok(Box::new(std::iter::once(Ok((
+                flatten(img.into_rgba8()),
+                Duration::ZERO,
+            )))))
         }
-        None => Err(RenderError::Decode("unknown image format (supported: JPEG, PNG, GIF)".into())),
+        None => Err(RenderError::Decode(
+            "unknown image format (supported: JPEG, PNG, GIF)".into(),
+        )),
     }
 }
 
@@ -183,7 +201,14 @@ fn rotate(img: RgbImage, rotation: u16) -> RgbImage {
 }
 
 /// Rotate clockwise by `rotation` degrees, then fit `src` to `width` x `height`.
-pub fn fit_image(src: RgbImage, width: u32, height: u32, fit: FitMode, rotation: u16, filter: FilterType) -> RgbImage {
+pub fn fit_image(
+    src: RgbImage,
+    width: u32,
+    height: u32,
+    fit: FitMode,
+    rotation: u16,
+    filter: FilterType,
+) -> RgbImage {
     let src = rotate(src, rotation);
     let (sw, sh) = src.dimensions();
     if (sw, sh) == (width, height) {
@@ -194,9 +219,15 @@ pub fn fit_image(src: RgbImage, width: u32, height: u32, fit: FitMode, rotation:
         FitMode::Cover => {
             // Crop the source to the panel's aspect ratio (centered), then scale.
             let (cw, ch) = if u64::from(sw) * u64::from(height) > u64::from(sh) * u64::from(width) {
-                (((u64::from(sh) * u64::from(width)) / u64::from(height)).max(1) as u32, sh)
+                (
+                    ((u64::from(sh) * u64::from(width)) / u64::from(height)).max(1) as u32,
+                    sh,
+                )
             } else {
-                (sw, ((u64::from(sw) * u64::from(height)) / u64::from(width)).max(1) as u32)
+                (
+                    sw,
+                    ((u64::from(sw) * u64::from(height)) / u64::from(width)).max(1) as u32,
+                )
             };
             let (x, y) = ((sw - cw.min(sw)) / 2, (sh - ch.min(sh)) / 2);
             let cropped = imageops::crop_imm(&src, x, y, cw.min(sw), ch.min(sh)).to_image();
@@ -208,7 +239,12 @@ pub fn fit_image(src: RgbImage, width: u32, height: u32, fit: FitMode, rotation:
             let nh = ((f64::from(sh) * scale).round() as u32).clamp(1, height);
             let scaled = imageops::resize(&src, nw, nh, filter);
             let mut canvas = RgbImage::new(width, height);
-            imageops::replace(&mut canvas, &scaled, i64::from((width - nw) / 2), i64::from((height - nh) / 2));
+            imageops::replace(
+                &mut canvas,
+                &scaled,
+                i64::from((width - nw) / 2),
+                i64::from((height - nh) / 2),
+            );
             canvas
         }
     }
@@ -229,19 +265,28 @@ pub fn encode(info: &DisplayInfo, img: &RgbImage) -> Result<EncodedImage> {
                 .pixels()
                 .flat_map(|p| {
                     let [r, g, b] = p.0;
-                    let v = (u16::from(r >> 3) << 11) | (u16::from(g >> 2) << 5) | u16::from(b >> 3);
+                    let v =
+                        (u16::from(r >> 3) << 11) | (u16::from(g >> 2) << 5) | u16::from(b >> 3);
                     v.to_le_bytes()
                 })
                 .collect();
             check_size(raw, info.max_bytes)?
         }
     };
-    Ok(EncodedImage { format: info.format, width: info.width, height: info.height, data })
+    Ok(EncodedImage {
+        format: info.format,
+        width: info.width,
+        height: info.height,
+        data,
+    })
 }
 
 fn check_size(data: Vec<u8>, max: Option<u32>) -> Result<Vec<u8>> {
     match max {
-        Some(max) if data.len() > max as usize => Err(RenderError::TooLarge { size: data.len(), max }),
+        Some(max) if data.len() > max as usize => Err(RenderError::TooLarge {
+            size: data.len(),
+            max,
+        }),
         _ => Ok(data),
     }
 }
@@ -250,14 +295,22 @@ fn encode_jpeg(img: &RgbImage, max_bytes: Option<u32>) -> Result<Vec<u8>> {
     let mut last = 0usize;
     for q in JPEG_QUALITIES {
         let mut out = Vec::with_capacity(32 * 1024);
-        let (w, h) = (u16::try_from(img.width()).map_err(decode_err)?, u16::try_from(img.height()).map_err(decode_err)?);
-        jpeg_encoder::Encoder::new(&mut out, q).encode(img.as_raw(), w, h, jpeg_encoder::ColorType::Rgb).map_err(decode_err)?;
+        let (w, h) = (
+            u16::try_from(img.width()).map_err(decode_err)?,
+            u16::try_from(img.height()).map_err(decode_err)?,
+        );
+        jpeg_encoder::Encoder::new(&mut out, q)
+            .encode(img.as_raw(), w, h, jpeg_encoder::ColorType::Rgb)
+            .map_err(decode_err)?;
         match max_bytes {
             Some(max) if out.len() > max as usize => last = out.len(),
             _ => return Ok(out),
         }
     }
-    Err(RenderError::TooLarge { size: last, max: max_bytes.unwrap_or(0) })
+    Err(RenderError::TooLarge {
+        size: last,
+        max: max_bytes.unwrap_or(0),
+    })
 }
 
 /// Solid color frame (also used for "off": black).
@@ -277,7 +330,9 @@ fn min_interval(info: &DisplayInfo) -> Duration {
 
 fn check_args(info: &DisplayInfo, rotation: u16) -> Result<()> {
     if !valid_rotation(rotation) {
-        return Err(RenderError::Invalid(format!("rotation must be 0, 90, 180 or 270, got {rotation}")));
+        return Err(RenderError::Invalid(format!(
+            "rotation must be 0, 90, 180 or 270, got {rotation}"
+        )));
     }
     if info.width == 0 || info.height == 0 {
         return Err(RenderError::Invalid("display has no size".into()));
@@ -287,8 +342,15 @@ fn check_args(info: &DisplayInfo, rotation: u16) -> Result<()> {
 
 /// Decode `path` and encode it for `info`. Same as [`render_media_with`] with default options and
 /// no cancellation.
-pub fn render_media(info: &DisplayInfo, path: &Path, fit: FitMode, rotation: u16) -> Result<RenderedMedia> {
-    render_media_with(info, path, fit, rotation, &MediaOptions::default(), &|| false)
+pub fn render_media(
+    info: &DisplayInfo,
+    path: &Path,
+    fit: FitMode,
+    rotation: u16,
+) -> Result<RenderedMedia> {
+    render_media_with(info, path, fit, rotation, &MediaOptions::default(), &|| {
+        false
+    })
 }
 
 /// Decode `path` (still image or animated GIF; animations are decoded frame by frame so the
@@ -311,7 +373,11 @@ pub fn render_media_with(
     // The panel may be mounted rotated: fit to the size the viewer sees, then turn the result
     // into the panel's native orientation.
     let offset = info.rotation_offset % 360;
-    let (fit_w, fit_h) = if offset % 180 == 90 { (info.height, info.width) } else { (info.width, info.height) };
+    let (fit_w, fit_h) = if offset % 180 == 90 {
+        (info.height, info.width)
+    } else {
+        (info.width, info.height)
+    };
     let mut frames: Vec<MediaFrame> = Vec::new();
     let mut total = 0usize;
     let mut warning = None;
@@ -321,12 +387,24 @@ pub fn render_media_with(
         }
         let (src, delay) = item?;
         // Lanczos is worth it for a still; animations use the cheaper triangle filter.
-        let filter = if frames.is_empty() { FilterType::Lanczos3 } else { FilterType::Triangle };
+        let filter = if frames.is_empty() {
+            FilterType::Lanczos3
+        } else {
+            FilterType::Triangle
+        };
         let fitted = rotate(fit_image(src, fit_w, fit_h, fit, rotation, filter), offset);
         let encoded = encode(info, &fitted)?;
         total += encoded.data.len();
-        let delay = if delay < MIN_GIF_DELAY { DEFAULT_GIF_DELAY } else { delay }.max(interval);
-        frames.push(MediaFrame { image: Arc::new(encoded), delay });
+        let delay = if delay < MIN_GIF_DELAY {
+            DEFAULT_GIF_DELAY
+        } else {
+            delay
+        }
+        .max(interval);
+        frames.push(MediaFrame {
+            image: Arc::new(encoded),
+            delay,
+        });
         if total > options.cache_limit || frames.len() > MAX_FRAMES {
             warning = Some(format!(
                 "animation is too large to cache (limit {} MB / {MAX_FRAMES} frames), showing its first frame only",
@@ -340,20 +418,34 @@ pub fn render_media_with(
         return Err(RenderError::Decode("image has no frames".into()));
     }
     let animated = frames.len() > 1;
-    Ok(RenderedMedia { frames, animated, warning })
+    Ok(RenderedMedia {
+        frames,
+        animated,
+        warning,
+    })
 }
 
 /// Small JPEG preview of what the panel will show for `path` (first frame of animations):
 /// the fitted and rotated image scaled so its longer edge is at most `max_edge`.
-pub fn render_preview_jpeg(info: &DisplayInfo, path: &Path, fit: FitMode, rotation: u16, max_edge: u32) -> Result<Vec<u8>> {
+pub fn render_preview_jpeg(
+    info: &DisplayInfo,
+    path: &Path,
+    fit: FitMode,
+    rotation: u16,
+    max_edge: u32,
+) -> Result<Vec<u8>> {
     check_args(info, rotation)?;
     let scale = (f64::from(max_edge.max(16)) / f64::from(info.width.max(info.height))).min(1.0);
     let w = ((f64::from(info.width) * scale).round() as u32).max(1);
     let h = ((f64::from(info.height) * scale).round() as u32).max(1);
-    let (src, _) = open_source(path)?.next().ok_or_else(|| RenderError::Decode("image has no frames".into()))??;
+    let (src, _) = open_source(path)?
+        .next()
+        .ok_or_else(|| RenderError::Decode("image has no frames".into()))??;
     let img = fit_image(src, w, h, fit, rotation, FilterType::Triangle);
     let mut out = Vec::new();
-    JpegEncoder::new_with_quality(&mut Cursor::new(&mut out), 80).encode_image(&img).map_err(decode_err)?;
+    JpegEncoder::new_with_quality(&mut Cursor::new(&mut out), 80)
+        .encode_image(&img)
+        .map_err(decode_err)?;
     Ok(out)
 }
 
@@ -381,15 +473,27 @@ mod tests {
     }
 
     fn temp_dir(tag: &str) -> std::path::PathBuf {
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let dir = std::env::temp_dir().join(format!("zerorgb-display-{tag}-{}-{nanos}", std::process::id()));
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "zerorgb-display-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
 
     /// Red left half, blue right half.
     fn halves(w: u32, h: u32) -> RgbImage {
-        RgbImage::from_fn(w, h, |x, _| if x < w / 2 { ImgRgb([255, 0, 0]) } else { ImgRgb([0, 0, 255]) })
+        RgbImage::from_fn(w, h, |x, _| {
+            if x < w / 2 {
+                ImgRgb([255, 0, 0])
+            } else {
+                ImgRgb([0, 0, 255])
+            }
+        })
     }
 
     fn near(p: &ImgRgb<u8>, want: [u8; 3]) -> bool {
@@ -399,28 +503,65 @@ mod tests {
     #[test]
     fn cover_crops_contain_letterboxes_stretch_fills() {
         let src = halves(200, 100); // landscape
-        let cover = fit_image(src.clone(), 100, 100, FitMode::Cover, 0, FilterType::Triangle);
+        let cover = fit_image(
+            src.clone(),
+            100,
+            100,
+            FitMode::Cover,
+            0,
+            FilterType::Triangle,
+        );
         assert_eq!(cover.dimensions(), (100, 100));
-        assert!(near(cover.get_pixel(10, 50), [255, 0, 0]) && near(cover.get_pixel(90, 50), [0, 0, 255]));
+        assert!(
+            near(cover.get_pixel(10, 50), [255, 0, 0])
+                && near(cover.get_pixel(90, 50), [0, 0, 255])
+        );
 
-        let contain = fit_image(src.clone(), 100, 100, FitMode::Contain, 0, FilterType::Triangle);
+        let contain = fit_image(
+            src.clone(),
+            100,
+            100,
+            FitMode::Contain,
+            0,
+            FilterType::Triangle,
+        );
         assert_eq!(contain.dimensions(), (100, 100));
-        assert!(near(contain.get_pixel(50, 5), [0, 0, 0]), "top letterbox is black");
+        assert!(
+            near(contain.get_pixel(50, 5), [0, 0, 0]),
+            "top letterbox is black"
+        );
         assert!(near(contain.get_pixel(10, 50), [255, 0, 0]));
 
         let stretch = fit_image(src, 50, 100, FitMode::Stretch, 0, FilterType::Triangle);
         assert_eq!(stretch.dimensions(), (50, 100));
-        assert!(near(stretch.get_pixel(5, 50), [255, 0, 0]) && near(stretch.get_pixel(45, 50), [0, 0, 255]));
+        assert!(
+            near(stretch.get_pixel(5, 50), [255, 0, 0])
+                && near(stretch.get_pixel(45, 50), [0, 0, 255])
+        );
     }
 
     #[test]
     fn rotation_is_clockwise_and_applied_before_fit() {
         // Left half red; rotating 90 degrees clockwise puts the left half on top.
-        let out = fit_image(halves(100, 50), 50, 100, FitMode::Cover, 90, FilterType::Triangle);
+        let out = fit_image(
+            halves(100, 50),
+            50,
+            100,
+            FitMode::Cover,
+            90,
+            FilterType::Triangle,
+        );
         assert_eq!(out.dimensions(), (50, 100));
         assert!(near(out.get_pixel(25, 10), [255, 0, 0]));
         assert!(near(out.get_pixel(25, 90), [0, 0, 255]));
-        let out = fit_image(halves(100, 50), 100, 50, FitMode::Cover, 180, FilterType::Triangle);
+        let out = fit_image(
+            halves(100, 50),
+            100,
+            50,
+            FitMode::Cover,
+            180,
+            FilterType::Triangle,
+        );
         assert!(near(out.get_pixel(10, 25), [0, 0, 255]));
     }
 
@@ -474,7 +615,13 @@ mod tests {
         img.put_pixel(0, 0, Rgba([255, 255, 255, 255]));
         img.put_pixel(1, 0, Rgba([255, 255, 255, 0]));
         img.save(&path).unwrap();
-        let m = render_media(&info(2, 2, ImageFormat::Rgb888, None), &path, FitMode::Stretch, 0).unwrap();
+        let m = render_media(
+            &info(2, 2, ImageFormat::Rgb888, None),
+            &path,
+            FitMode::Stretch,
+            0,
+        )
+        .unwrap();
         assert!(!m.animated && m.frames.len() == 1);
         let d = &m.frames[0].image.data;
         assert_eq!(&d[0..3], &[255, 255, 255]);
@@ -488,7 +635,13 @@ mod tests {
         for i in 0..frames {
             let shade = (i * 40) as u8;
             let img = RgbaImage::from_pixel(16, 16, Rgba([shade, 0, 255 - shade, 255]));
-            enc.encode_frame(Frame::from_parts(img, 0, 0, Delay::from_numer_denom_ms(delay_ms, 1))).unwrap();
+            enc.encode_frame(Frame::from_parts(
+                img,
+                0,
+                0,
+                Delay::from_numer_denom_ms(delay_ms, 1),
+            ))
+            .unwrap();
         }
     }
 
@@ -501,14 +654,20 @@ mod tests {
         let m = render_media(&i, &path, FitMode::Cover, 0).unwrap();
         assert!(m.animated);
         assert_eq!(m.frames.len(), 4);
-        assert!(m.frames.iter().all(|f| f.delay == Duration::from_millis(100)));
+        assert!(m
+            .frames
+            .iter()
+            .all(|f| f.delay == Duration::from_millis(100)));
 
         // 10 ms (browser rule: 100 ms) and a display that cannot go below 200 ms per frame.
         write_gif(&path, 3, 10);
         let mut slow = i.clone();
         slow.max_fps = 5;
         let m = render_media(&slow, &path, FitMode::Cover, 0).unwrap();
-        assert!(m.frames.iter().all(|f| f.delay == Duration::from_millis(200)));
+        assert!(m
+            .frames
+            .iter()
+            .all(|f| f.delay == Duration::from_millis(200)));
         std::fs::remove_dir_all(dir).ok();
     }
 
@@ -518,7 +677,9 @@ mod tests {
         let path = dir.join("a.gif");
         write_gif(&path, 6, 100);
         let i = info(32, 32, ImageFormat::Rgb888, None); // 3072 bytes per frame
-        let opts = MediaOptions { cache_limit: 3072 * 3 };
+        let opts = MediaOptions {
+            cache_limit: 3072 * 3,
+        };
         let m = render_media_with(&i, &path, FitMode::Cover, 0, &opts, &|| false).unwrap();
         assert!(!m.animated && m.frames.len() == 1);
         assert!(m.warning.is_some());
@@ -532,14 +693,30 @@ mod tests {
         write_gif(&path, 3, 100);
         let i = info(16, 16, ImageFormat::Jpeg, None);
         assert!(matches!(
-            render_media_with(&i, &path, FitMode::Cover, 0, &MediaOptions::default(), &|| true),
+            render_media_with(
+                &i,
+                &path,
+                FitMode::Cover,
+                0,
+                &MediaOptions::default(),
+                &|| true
+            ),
             Err(RenderError::Cancelled)
         ));
-        assert!(matches!(render_media(&i, &dir.join("missing.png"), FitMode::Cover, 0), Err(RenderError::Io { .. })));
+        assert!(matches!(
+            render_media(&i, &dir.join("missing.png"), FitMode::Cover, 0),
+            Err(RenderError::Io { .. })
+        ));
         let junk = dir.join("junk.png");
         std::fs::write(&junk, b"not an image").unwrap();
-        assert!(matches!(render_media(&i, &junk, FitMode::Cover, 0), Err(RenderError::Decode(_))));
-        assert!(matches!(render_media(&i, &path, FitMode::Cover, 45), Err(RenderError::Invalid(_))));
+        assert!(matches!(
+            render_media(&i, &junk, FitMode::Cover, 0),
+            Err(RenderError::Decode(_))
+        ));
+        assert!(matches!(
+            render_media(&i, &path, FitMode::Cover, 45),
+            Err(RenderError::Invalid(_))
+        ));
         std::fs::remove_dir_all(dir).ok();
     }
 
@@ -550,11 +727,19 @@ mod tests {
         let dir = temp_dir("timing");
         let photo = RgbImage::from_fn(4000, 3000, |x, y| {
             let n = (x.wrapping_mul(2654435761) ^ y.wrapping_mul(40503)) >> 24;
-            ImgRgb([((x / 16) as u8).wrapping_add(n as u8 / 8), ((y / 12) as u8), (((x + y) / 24) as u8)])
+            ImgRgb([
+                ((x / 16) as u8).wrapping_add(n as u8 / 8),
+                ((y / 12) as u8),
+                (((x + y) / 24) as u8),
+            ])
         });
         let path = dir.join("photo.png");
         photo.save(&path).unwrap();
-        for (w, h, fit) in [(400, 400, FitMode::Cover), (480, 1920, FitMode::Cover), (480, 1920, FitMode::Contain)] {
+        for (w, h, fit) in [
+            (400, 400, FitMode::Cover),
+            (480, 1920, FitMode::Cover),
+            (480, 1920, FitMode::Contain),
+        ] {
             let i = info(w, h, ImageFormat::Jpeg, None);
             let t = std::time::Instant::now();
             let m = render_media(&i, &path, fit, 0).unwrap();
@@ -570,7 +755,11 @@ mod tests {
                 let fit_time = t.elapsed();
                 let t = std::time::Instant::now();
                 let e = encode(&i, &fitted).unwrap();
-                println!("    {filter:?}: fit {fit_time:?}, JPEG encode {:?} ({} bytes)", t.elapsed(), e.data.len());
+                println!(
+                    "    {filter:?}: fit {fit_time:?}, JPEG encode {:?} ({} bytes)",
+                    t.elapsed(),
+                    e.data.len()
+                );
             }
         }
         std::fs::remove_dir_all(dir).ok();

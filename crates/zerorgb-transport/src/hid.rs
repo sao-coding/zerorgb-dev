@@ -167,14 +167,23 @@ mod tests {
     #[test]
     fn non_english_io_error_and_english_fallback_mapping() {
         let localized_not_found = hidapi::HidError::IoError {
-            error: std::io::Error::new(std::io::ErrorKind::NotFound, "裝置未連線。 (os error 1167)"),
+            error: std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "裝置未連線。 (os error 1167)",
+            ),
         };
-        assert!(matches!(map_hid_error(&localized_not_found), Error::Disconnected));
+        assert!(matches!(
+            map_hid_error(&localized_not_found),
+            Error::Disconnected
+        ));
 
         let localized_other = hidapi::HidError::IoError {
             error: std::io::Error::other("資料傳輸逾時"),
         };
-        assert!(matches!(map_hid_error(&localized_other), Error::Transport(_)));
+        assert!(matches!(
+            map_hid_error(&localized_other),
+            Error::Transport(_)
+        ));
 
         let hint = hidapi::HidError::HidApiError {
             message: "The device is not connected.".into(),

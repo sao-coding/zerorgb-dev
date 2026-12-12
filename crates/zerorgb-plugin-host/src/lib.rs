@@ -10,8 +10,8 @@ pub mod manifest;
 mod vm;
 
 pub use vm::{
-    crc16_ccitt, crc32, des_cbc_encrypt, fast_budget, ModuleMap, DEFAULT_USB_TIMEOUT_MS, FAST_BUDGET,
-    MAX_SLEEP_MS, MAX_USB_TIMEOUT_MS, MEMORY_LIMIT, SLOW_BUDGET,
+    crc16_ccitt, crc32, des_cbc_encrypt, fast_budget, ModuleMap, DEFAULT_USB_TIMEOUT_MS,
+    FAST_BUDGET, MAX_SLEEP_MS, MAX_USB_TIMEOUT_MS, MEMORY_LIMIT, SLOW_BUDGET,
 };
 
 use manifest::Manifest;
@@ -64,7 +64,11 @@ impl PluginFactory {
         let bytecode = compile_script(dir, Path::new(&manifest.entry), "entry script")?;
         let mut modules = HashMap::new();
         for name in &manifest.modules {
-            let code = compile_script(dir, &manifest.module_path(name), &format!("module {name:?}"))?;
+            let code = compile_script(
+                dir,
+                &manifest.module_path(name),
+                &format!("module {name:?}"),
+            )?;
             modules.insert(name.clone(), code);
         }
         Ok(Self {
@@ -88,7 +92,8 @@ impl PluginFactory {
         source: &str,
         f: impl FnOnce(&mlua::Lua, mlua::Value) -> mlua::Result<R>,
     ) -> Result<R, String> {
-        let vm = vm::Vm::new(&self.manifest.id, &self.modules).map_err(|e| format!("vm setup: {e}"))?;
+        let vm =
+            vm::Vm::new(&self.manifest.id, &self.modules).map_err(|e| format!("vm setup: {e}"))?;
         let value = vm
             .lua
             .load(source)
@@ -120,9 +125,12 @@ impl PluginFactory {
 fn compile_script(dir: &Path, rel: &Path, what: &str) -> Result<Vec<u8>, String> {
     let path = dir.join(rel);
     let shown = rel.display();
-    let meta = std::fs::metadata(&path).map_err(|e| format!("{what} {shown:?} not readable: {e}"))?;
+    let meta =
+        std::fs::metadata(&path).map_err(|e| format!("{what} {shown:?} not readable: {e}"))?;
     if !meta.is_file() || meta.len() > MAX_SCRIPT_BYTES {
-        return Err(format!("{what} {shown:?} is not a regular file under 4 MiB"));
+        return Err(format!(
+            "{what} {shown:?} is not a regular file under 4 MiB"
+        ));
     }
     let source = std::fs::read(&path).map_err(|e| format!("cannot read {what} {shown:?}: {e}"))?;
     Compiler::new()
@@ -160,14 +168,23 @@ impl DriverFactory for PluginFactory {
             i2c_address: rule.i2c_address(),
         }];
         for role in self.manifest.companion_roles() {
-            let entries: Vec<_> = self.manifest.companions.iter().filter(|c| c.role == role).collect();
+            let entries: Vec<_> = self
+                .manifest
+                .companions
+                .iter()
+                .filter(|c| c.role == role)
+                .collect();
             // Candidates: (endpoint, interface to claim, shares the primary's hub).
             let mut found: Vec<(&TransportInfo, u8, bool)> = Vec::new();
             for cand in unclaimed {
-                if cand.path() == primary.path() || endpoints.iter().any(|e| e.info.path() == cand.path()) {
+                if cand.path() == primary.path()
+                    || endpoints.iter().any(|e| e.info.path() == cand.path())
+                {
                     continue;
                 }
-                let Some(entry) = entries.iter().find(|e| e.matches(cand)) else { continue };
+                let Some(entry) = entries.iter().find(|e| e.matches(cand)) else {
+                    continue;
+                };
                 let near = same_parent_hub(primary, cand);
                 if entry.same_hub && !near {
                     continue;
@@ -191,7 +208,12 @@ impl DriverFactory for PluginFactory {
                 found.truncate(1);
             }
             for (info, usb_interface, _) in found {
-                endpoints.push(PlannedEndpoint { role: role.to_owned(), info: info.clone(), usb_interface, i2c_address: 0 });
+                endpoints.push(PlannedEndpoint {
+                    role: role.to_owned(),
+                    info: info.clone(),
+                    usb_interface,
+                    i2c_address: 0,
+                });
             }
         }
         Some(ClaimPlan { endpoints })
@@ -199,7 +221,10 @@ impl DriverFactory for PluginFactory {
 
     fn device_id(&self, plan: &ClaimPlan) -> zerorgb_core::DeviceId {
         let primary = &plan.endpoints[0].info;
-        let key = primary.serial_number().filter(|s| !s.is_empty()).unwrap_or_else(|| primary.path());
+        let key = primary
+            .serial_number()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| primary.path());
         zerorgb_core::DeviceId::new(&self.manifest.id, key)
     }
 
@@ -209,7 +234,8 @@ impl DriverFactory for PluginFactory {
         settings: &zerorgb_core::settings::DeviceSettings,
     ) -> zerorgb_core::Result<Box<dyn DeviceDriver>> {
         match endpoints.first() {
-            Some(primary) if primary.role == PRIMARY_ROLE && self.manifest.matches(&primary.info) => {}
+            Some(primary)
+                if primary.role == PRIMARY_ROLE && self.manifest.matches(&primary.info) => {}
             _ => {
                 return Err(Error::Unsupported(format!(
                     "plugin {} does not match this endpoint",
@@ -292,7 +318,11 @@ pub fn load_plugins(dirs: &[PathBuf]) -> LoadedPlugins {
             let text = match std::fs::read_to_string(sub.join("plugin.toml")) {
                 Ok(t) => t,
                 Err(e) => {
-                    summaries.push(Some(failed_summary(&sub, None, format!("cannot read plugin.toml: {e}"))));
+                    summaries.push(Some(failed_summary(
+                        &sub,
+                        None,
+                        format!("cannot read plugin.toml: {e}"),
+                    )));
                     factories.push(None);
                     continue;
                 }

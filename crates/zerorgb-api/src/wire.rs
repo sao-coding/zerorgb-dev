@@ -20,7 +20,10 @@ pub struct ClientMessage {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "payload", rename_all = "snake_case")]
 pub enum ClientBody {
-    Hello { wire_version: u32, client: String },
+    Hello {
+        wire_version: u32,
+        client: String,
+    },
     Execute(Command),
     Query(Query),
     /// After this, the server streams `ServerMessage::Event` lines on this connection.
@@ -32,9 +35,20 @@ pub enum ClientBody {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "payload", rename_all = "snake_case")]
 pub enum ServerMessage {
-    Hello { wire_version: u32, server_version: String },
-    Ok { id: u64 },
-    Response { id: u64, response: Response },
-    Error { id: u64, error: ApiError },
+    Hello {
+        wire_version: u32,
+        server_version: String,
+    },
+    Ok {
+        id: u64,
+    },
+    Response {
+        id: u64,
+        response: Response,
+    },
+    Error {
+        id: u64,
+        error: ApiError,
+    },
     Event(Event),
 }

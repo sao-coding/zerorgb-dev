@@ -9,7 +9,8 @@ use tokio::net::windows::named_pipe::ClientOptions;
 use tokio::sync::broadcast;
 use zerorgb_api::wire::ServerMessage;
 use zerorgb_api::{
-    AlertLevel, ApiError, Command, ControlPlane, ErrorCode, Event, Origin, Query, Response, StatusInfo, Target,
+    AlertLevel, ApiError, Command, ControlPlane, ErrorCode, Event, Origin, Query, Response,
+    StatusInfo, Target,
 };
 use zerorgb_pipe::{serve, PipeClient};
 
@@ -20,7 +21,12 @@ struct FakeCp {
 
 impl ControlPlane for FakeCp {
     fn execute(&self, cmd: Command, origin: Origin) -> Result<(), ApiError> {
-        if matches!(cmd, Command::ClearOverrides { target: Target::Device { .. } }) {
+        if matches!(
+            cmd,
+            Command::ClearOverrides {
+                target: Target::Device { .. }
+            }
+        ) {
             return Err(ApiError::new(ErrorCode::NotFound, "no such device"));
         }
         self.executed.lock().push((cmd, origin));
@@ -44,7 +50,10 @@ impl ControlPlane for FakeCp {
 }
 
 fn unique_pipe() -> String {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
     format!(r"\\.\pipe\zerorgb-test-{}-{nanos}", std::process::id())
 }
 
@@ -61,7 +70,10 @@ async fn connect(name: &str, client: &str) -> PipeClient {
 #[tokio::test(flavor = "multi_thread")]
 async fn round_trip_and_events() {
     let (events, _) = broadcast::channel(16);
-    let cp = Arc::new(FakeCp { events: events.clone(), executed: Mutex::new(vec![]) });
+    let cp = Arc::new(FakeCp {
+        events: events.clone(),
+        executed: Mutex::new(vec![]),
+    });
     let name = unique_pipe();
     let server = tokio::spawn({
         let cp: Arc<dyn ControlPlane> = cp.clone();
@@ -80,11 +92,23 @@ async fn round_trip_and_events() {
         Ok(Response::Status(s)) => assert_eq!(s.uptime_secs, 7),
         other => panic!("unexpected {other:?}"),
     }
-    assert_eq!(client.query(Query::Plugins).await.unwrap().unwrap_err().code, ErrorCode::Unsupported);
+    assert_eq!(
+        client
+            .query(Query::Plugins)
+            .await
+            .unwrap()
+            .unwrap_err()
+            .code,
+        ErrorCode::Unsupported
+    );
     client.execute(Command::Rescan).await.unwrap().unwrap();
     assert_eq!(cp.executed.lock()[0], (Command::Rescan, Origin::Cli));
     let err = client
-        .execute(Command::ClearOverrides { target: Target::Device { device: zerorgb_core::DeviceId("x/y".into()) } })
+        .execute(Command::ClearOverrides {
+            target: Target::Device {
+                device: zerorgb_core::DeviceId("x/y".into()),
+            },
+        })
         .await
         .unwrap()
         .unwrap_err();
@@ -93,14 +117,24 @@ async fn round_trip_and_events() {
     // Two clients at once, second one streams events.
     let mut watcher = connect(&name, "test-watcher").await;
     watcher.subscribe().await.unwrap();
-    let ev = Event::Alert { level: AlertLevel::Info, message: "hi".into() };
+    let ev = Event::Alert {
+        level: AlertLevel::Info,
+        message: "hi".into(),
+    };
     events.send(ev.clone()).unwrap();
-    let got = tokio::time::timeout(Duration::from_secs(5), watcher.next_event()).await.unwrap().unwrap();
+    let got = tokio::time::timeout(Duration::from_secs(5), watcher.next_event())
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(got, Some(ev));
 
     // The first client still works while the other streams; origin is Api for non-CLI clients.
     let mut other = connect(&name, "script").await;
-    other.execute(Command::ReloadPlugins).await.unwrap().unwrap();
+    other
+        .execute(Command::ReloadPlugins)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(cp.executed.lock()[1], (Command::ReloadPlugins, Origin::Api));
     client.execute(Command::Rescan).await.unwrap().unwrap();
 
@@ -110,7 +144,10 @@ async fn round_trip_and_events() {
 #[tokio::test(flavor = "multi_thread")]
 async fn malformed_lines_keep_connection() {
     let (events, _) = broadcast::channel(16);
-    let cp: Arc<dyn ControlPlane> = Arc::new(FakeCp { events, executed: Mutex::new(vec![]) });
+    let cp: Arc<dyn ControlPlane> = Arc::new(FakeCp {
+        events,
+        executed: Mutex::new(vec![]),
+    });
     let name = unique_pipe();
     let server = tokio::spawn({
         let name = name.clone();
@@ -125,14 +162,23 @@ async fn malformed_lines_keep_connection() {
     let (r, mut w) = tokio::io::split(pipe);
     let mut lines = BufReader::new(r).lines();
 
-    w.write_all(b"this is not json\n{\"id\":42,\"body\":{\"type\":\"bogus\"}}\n").await.unwrap();
-    let first: ServerMessage = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
-    assert!(matches!(first, ServerMessage::Error { id: 0, ref error } if error.code == ErrorCode::InvalidArgument));
-    let second: ServerMessage = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    w.write_all(b"this is not json\n{\"id\":42,\"body\":{\"type\":\"bogus\"}}\n")
+        .await
+        .unwrap();
+    let first: ServerMessage =
+        serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    assert!(
+        matches!(first, ServerMessage::Error { id: 0, ref error } if error.code == ErrorCode::InvalidArgument)
+    );
+    let second: ServerMessage =
+        serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
     assert!(matches!(second, ServerMessage::Error { id: 42, .. }));
 
-    w.write_all(b"{\"id\":5,\"body\":{\"type\":\"query\",\"payload\":{\"query\":\"status\"}}}\n").await.unwrap();
-    let third: ServerMessage = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    w.write_all(b"{\"id\":5,\"body\":{\"type\":\"query\",\"payload\":{\"query\":\"status\"}}}\n")
+        .await
+        .unwrap();
+    let third: ServerMessage =
+        serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
     assert!(matches!(third, ServerMessage::Response { id: 5, .. }));
     server.abort();
 }

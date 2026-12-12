@@ -62,18 +62,29 @@ pub(crate) struct HwReading {
 }
 
 fn u32_at(b: &[u8], o: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(b.get(o..o.checked_add(4)?)?.try_into().ok()?))
+    Some(u32::from_le_bytes(
+        b.get(o..o.checked_add(4)?)?.try_into().ok()?,
+    ))
 }
 
 fn f64_at(b: &[u8], o: usize) -> Option<f64> {
-    Some(f64::from_le_bytes(b.get(o..o.checked_add(8)?)?.try_into().ok()?))
+    Some(f64::from_le_bytes(
+        b.get(o..o.checked_add(8)?)?.try_into().ok()?,
+    ))
 }
 
 /// NUL-terminated ANSI string (bytes >= 0x80 are taken as Latin-1, enough for `°`).
 fn cstr(b: &[u8], o: usize, len: usize) -> Option<String> {
     let s = b.get(o..o.checked_add(len)?)?;
     let end = s.iter().position(|&c| c == 0).unwrap_or(s.len());
-    Some(s[..end].iter().map(|&c| char::from(c)).collect::<String>().trim().to_owned())
+    Some(
+        s[..end]
+            .iter()
+            .map(|&c| char::from(c))
+            .collect::<String>()
+            .trim()
+            .to_owned(),
+    )
 }
 
 /// Parse a SM2 buffer. `None` for anything that is not a well-formed, in-bounds v2 block;
@@ -88,7 +99,12 @@ pub(crate) fn parse(buf: &[u8]) -> Option<Vec<HwReading>> {
     let r_off = u32_at(buf, 32)? as usize;
     let r_size = u32_at(buf, 36)? as usize;
     let r_num = u32_at(buf, 40)? as usize;
-    if buf.len() < HEADER_LEN || s_size < SENSOR_MIN || r_size < READING_MIN || s_num > 4096 || r_num > 65536 {
+    if buf.len() < HEADER_LEN
+        || s_size < SENSOR_MIN
+        || r_size < READING_MIN
+        || s_num > 4096
+        || r_num > 65536
+    {
         return None;
     }
     // Whole sections must lie inside the buffer.
@@ -100,7 +116,10 @@ pub(crate) fn parse(buf: &[u8]) -> Option<Vec<HwReading>> {
         .map(|i| {
             let o = s_off + i * s_size;
             // Prefer the user-renamed label (offset 136), fall back to the original (8).
-            cstr(buf, o + 136, 128).filter(|s| !s.is_empty()).or_else(|| cstr(buf, o + 8, 128)).unwrap_or_default()
+            cstr(buf, o + 136, 128)
+                .filter(|s| !s.is_empty())
+                .or_else(|| cstr(buf, o + 8, 128))
+                .unwrap_or_default()
         })
         .collect();
     let mut out = Vec::with_capacity(r_num);
@@ -108,11 +127,19 @@ pub(crate) fn parse(buf: &[u8]) -> Option<Vec<HwReading>> {
         let o = r_off + i * r_size;
         let kind = Kind::from_u32(u32_at(buf, o)?);
         let idx = u32_at(buf, o + 4)? as usize;
-        let label = cstr(buf, o + 140, 128).filter(|s| !s.is_empty()).or_else(|| cstr(buf, o + 12, 128))?;
+        let label = cstr(buf, o + 140, 128)
+            .filter(|s| !s.is_empty())
+            .or_else(|| cstr(buf, o + 12, 128))?;
         let unit = cstr(buf, o + 268, 16)?;
         let value = f64_at(buf, o + 284)?;
         let sensor = sensors.get(idx).cloned().unwrap_or_default();
-        out.push(HwReading { sensor, label, unit, kind, value });
+        out.push(HwReading {
+            sensor,
+            label,
+            unit,
+            kind,
+            value,
+        });
     }
     Some(out)
 }
@@ -124,7 +151,11 @@ fn cpu_temp_rank(r: &HwReading) -> Option<u8> {
     }
     let l = r.label.to_ascii_lowercase();
     let s = r.sensor.to_ascii_lowercase();
-    let cpu_sensor = s.contains("cpu") || s.contains("ryzen") || s.contains("core i") || s.contains("intel") || s.contains("amd");
+    let cpu_sensor = s.contains("cpu")
+        || s.contains("ryzen")
+        || s.contains("core i")
+        || s.contains("intel")
+        || s.contains("amd");
     if l.contains("cpu package") {
         Some(0)
     } else if l.contains("tctl") || l.contains("tdie") {
@@ -141,7 +172,12 @@ fn cpu_temp_rank(r: &HwReading) -> Option<u8> {
 }
 
 /// Convert readings to snapshot entries, plus the `system:cpu.temp` alias.
-pub(crate) fn normalize(readings: &[HwReading], at: Instant, out: &mut SensorSnapshot, labels: &mut HashMap<String, String>) {
+pub(crate) fn normalize(
+    readings: &[HwReading],
+    at: Instant,
+    out: &mut SensorSnapshot,
+    labels: &mut HashMap<String, String>,
+) {
     let mut seen: HashMap<String, u32> = HashMap::new();
     let mut best: Option<(u8, f32, String)> = None;
     for r in readings {
@@ -159,11 +195,25 @@ pub(crate) fn normalize(readings: &[HwReading], at: Instant, out: &mut SensorSna
                 best = Some((rank, value, format!("{} / {}", r.sensor, r.label)));
             }
         }
-        out.readings.insert(key, SensorReading { value, unit: r.kind.unit(), at });
+        out.readings.insert(
+            key,
+            SensorReading {
+                value,
+                unit: r.kind.unit(),
+                at,
+            },
+        );
     }
     if let Some((_, value, label)) = best {
         labels.insert(keys::CPU_TEMP.into(), format!("CPU temperature ({label})"));
-        out.readings.insert(keys::CPU_TEMP.into(), SensorReading { value, unit: SensorUnit::Celsius, at });
+        out.readings.insert(
+            keys::CPU_TEMP.into(),
+            SensorReading {
+                value,
+                unit: SensorUnit::Celsius,
+                at,
+            },
+        );
     }
 }
 
@@ -184,7 +234,10 @@ impl SensorSource for HwinfoSource {
     }
 
     fn label(&self, key: &str) -> String {
-        self.labels.get(key).cloned().unwrap_or_else(|| key.to_owned())
+        self.labels
+            .get(key)
+            .cloned()
+            .unwrap_or_else(|| key.to_owned())
     }
 
     fn poll(&mut self, out: &mut SensorSnapshot) {
@@ -221,7 +274,10 @@ fn read_shared_memory() -> Option<Vec<u8>> {
         fn CloseHandle(h: *mut c_void) -> i32;
     }
     const FILE_MAP_READ: u32 = 4;
-    let name: Vec<u16> = "Global\\HWiNFO_SENS_SM2".encode_utf16().chain(std::iter::once(0)).collect();
+    let name: Vec<u16> = "Global\\HWiNFO_SENS_SM2"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
     // SAFETY: plain Win32 calls; the view is only read, bounded by VirtualQuery and the
     // header-declared size, and unmapped / closed before returning.
     unsafe {
@@ -233,13 +289,24 @@ fn read_shared_memory() -> Option<Vec<u8>> {
         let mut result = None;
         if !view.is_null() {
             let mut mi: MemInfo = std::mem::zeroed();
-            let region = if VirtualQuery(view, &mut mi, std::mem::size_of::<MemInfo>()) != 0 { mi.region_size } else { 0 };
+            let region = if VirtualQuery(view, &mut mi, std::mem::size_of::<MemInfo>()) != 0 {
+                mi.region_size
+            } else {
+                0
+            };
             if region >= HEADER_LEN {
                 let p = view as *const u8;
                 let head = std::slice::from_raw_parts(p, HEADER_LEN);
                 if u32_at(head, 0) == Some(SIGNATURE) {
-                    let sect = |off, size, num| (u32_at(head, off)? as usize).checked_add((u32_at(head, size)? as usize).checked_mul(u32_at(head, num)? as usize)?);
-                    let need = sect(20, 24, 28).zip(sect(32, 36, 40)).map(|(a, b)| a.max(b).max(HEADER_LEN));
+                    let sect = |off, size, num| {
+                        (u32_at(head, off)? as usize).checked_add(
+                            (u32_at(head, size)? as usize)
+                                .checked_mul(u32_at(head, num)? as usize)?,
+                        )
+                    };
+                    let need = sect(20, 24, 28)
+                        .zip(sect(32, 36, 40))
+                        .map(|(a, b)| a.max(b).max(HEADER_LEN));
                     if let Some(n) = need.filter(|&n| n <= region) {
                         result = Some(std::slice::from_raw_parts(p, n).to_vec());
                     }
@@ -314,14 +381,26 @@ mod tests {
     fn parses_and_maps_cpu_temp() {
         let r = parse(&sample()).unwrap();
         assert_eq!(r.len(), 6);
-        assert_eq!((r[1].sensor.as_str(), r[1].label.as_str(), r[1].unit.as_str()), ("CPU [#0]: AMD Ryzen 7", "CPU Package", "°C"));
+        assert_eq!(
+            (
+                r[1].sensor.as_str(),
+                r[1].label.as_str(),
+                r[1].unit.as_str()
+            ),
+            ("CPU [#0]: AMD Ryzen 7", "CPU Package", "°C")
+        );
         let (mut snap, mut labels) = (SensorSnapshot::default(), HashMap::new());
         normalize(&r, Instant::now(), &mut snap, &mut labels);
         assert_eq!(snap.readings[keys::CPU_TEMP].value, 75.0);
         assert_eq!(snap.readings[keys::CPU_TEMP].unit, SensorUnit::Celsius);
         let fan = &snap.readings["hwinfo:ASUS ROG STRIX (Nuvoton NCT6798D)/CPU Fan"];
         assert_eq!((fan.value, fan.unit), (1200.0, SensorUnit::Rpm));
-        assert!(!snap.readings.contains_key("hwinfo:ASUS ROG STRIX (Nuvoton NCT6798D)/VRM"), "NaN dropped");
+        assert!(
+            !snap
+                .readings
+                .contains_key("hwinfo:ASUS ROG STRIX (Nuvoton NCT6798D)/VRM"),
+            "NaN dropped"
+        );
         assert!(labels.contains_key("hwinfo:CPU [#0]: AMD Ryzen 7/CPU Package"));
     }
 
@@ -335,7 +414,10 @@ mod tests {
 
     #[test]
     fn duplicate_labels_get_suffix() {
-        let b = build(&["S"], &[(0, 3, "Fan", "RPM", 1.0), (0, 3, "Fan", "RPM", 2.0)]);
+        let b = build(
+            &["S"],
+            &[(0, 3, "Fan", "RPM", 1.0), (0, 3, "Fan", "RPM", 2.0)],
+        );
         let (mut snap, mut l) = (SensorSnapshot::default(), HashMap::new());
         normalize(&parse(&b).unwrap(), Instant::now(), &mut snap, &mut l);
         assert_eq!(snap.readings["hwinfo:S/Fan"].value, 1.0);
@@ -348,7 +430,10 @@ mod tests {
         assert!(parse(&[]).is_none());
         assert!(parse(&good[..10]).is_none());
         assert!(parse(&good[..HEADER_LEN]).is_none(), "sections cut off");
-        assert!(parse(&good[..good.len() - 1]).is_none(), "last reading truncated");
+        assert!(
+            parse(&good[..good.len() - 1]).is_none(),
+            "last reading truncated"
+        );
         let mut bad_sig = good.clone();
         bad_sig[0] ^= 0xFF;
         assert!(parse(&bad_sig).is_none());

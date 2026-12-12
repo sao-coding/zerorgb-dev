@@ -1,0 +1,17 @@
+[package]
+name = "zerorgb-openrgb"
+description = "OpenRGB SDK compatible server (protocol versions 0..=4) on top of the zerorgb control plane"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+zerorgb-api.workspace = true
+zerorgb-core.workspace = true
+serde.workspace = true
+tracing.workspace = true
+tokio = { workspace = true, features = ["rt", "macros", "sync", "time", "net", "io-util"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
+serde_json.workspace = true

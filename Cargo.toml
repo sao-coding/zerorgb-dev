@@ -11,6 +11,9 @@ members = [
     "crates/zerorgb-ram",
     "crates/zerorgb-pipe",
     "crates/zerorgb-nvapi-i2c",
+    "crates/zerorgb-mqtt",
+    "crates/zerorgb-http",
+    "crates/zerorgb-openrgb",
     "apps/zerorgb-cli",
     "apps/zerorgb/src-tauri",
     "tools/gpu-ene-probe",
@@ -35,6 +38,9 @@ zerorgb-runtime = { path = "crates/zerorgb-runtime" }
 zerorgb-ram = { path = "crates/zerorgb-ram" }
 zerorgb-pipe = { path = "crates/zerorgb-pipe" }
 zerorgb-nvapi-i2c = { path = "crates/zerorgb-nvapi-i2c" }
+zerorgb-mqtt = { path = "crates/zerorgb-mqtt" }
+zerorgb-http = { path = "crates/zerorgb-http" }
+zerorgb-openrgb = { path = "crates/zerorgb-openrgb" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -65,6 +71,7 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
 base64 = "0.23"
 libloading = "0.9"
+keyring = { version = "3.6", features = ["windows-native"] }
 
 [profile.release]
 opt-level = "s"

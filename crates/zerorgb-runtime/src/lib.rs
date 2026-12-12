@@ -53,8 +53,8 @@ use zerorgb_core::transport::{
     HidBackend, HidDevice, HidDeviceInfo, I2cBackend, I2cBusInfo, I2cDevice, TransportHandle,
     TransportInfo, UsbBackend, UsbDevice, UsbDeviceInfo,
 };
-use zerorgb_transport::SmbusBackend;
 use zerorgb_core::{ClaimPlan, DeviceDriver, DriverFactory, Error, OpenedEndpoint};
+use zerorgb_transport::SmbusBackend;
 
 const SCAN_INTERVAL: Duration = Duration::from_secs(3);
 const MANAGER_TICK: Duration = Duration::from_millis(100);
@@ -98,12 +98,21 @@ impl RuntimeConfig {
             .map(|b| b.config_dir().join("zerorgb"))
             .unwrap_or_else(|| PathBuf::from("zerorgb-data"));
         let mut plugin_dirs = Vec::new();
-        if let Some(exe_dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)) {
+        if let Some(exe_dir) = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(PathBuf::from))
+        {
             plugin_dirs.push(exe_dir.join("plugins"));
         }
         plugin_dirs.push(data_dir.join("plugins"));
         if let Ok(extra) = std::env::var("ZERORGB_PLUGIN_DIRS") {
-            plugin_dirs.extend(extra.split(';').map(str::trim).filter(|s| !s.is_empty()).map(PathBuf::from));
+            plugin_dirs.extend(
+                extra
+                    .split(';')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(PathBuf::from),
+            );
         }
         Self {
             plugin_dirs,
@@ -133,9 +142,12 @@ pub(crate) enum ManagerMsg {
     Worker(WorkerNote),
     SmbusDriver(u64, Box<dyn DeviceDriver>),
     SmbusPermissionDenied(u64, String),
+    AddExternalDriver(Box<dyn DeviceDriver>),
+    RemoveExternalDriver(DeviceId),
 }
 
-type PluginLoader = Box<dyn Fn() -> (Vec<Arc<dyn DriverFactory>>, Vec<PluginSummary>) + Send + Sync>;
+type PluginLoader =
+    Box<dyn Fn() -> (Vec<Arc<dyn DriverFactory>>, Vec<PluginSummary>) + Send + Sync>;
 
 /// One claimed endpoint of a device: index into the manager's enumeration sources
 /// (HID backends first, then USB, then I2C backends), its backend path, and a shared flag
@@ -189,11 +201,27 @@ impl UsbDevice for TrackedUsb {
     fn interface_number(&self) -> u8 {
         self.inner.interface_number()
     }
-    fn write_endpoint(&mut self, endpoint: u8, data: &[u8], timeout_ms: u32) -> zerorgb_core::Result<usize> {
-        track_disconnect(&self.dead, self.inner.write_endpoint(endpoint, data, timeout_ms))
+    fn write_endpoint(
+        &mut self,
+        endpoint: u8,
+        data: &[u8],
+        timeout_ms: u32,
+    ) -> zerorgb_core::Result<usize> {
+        track_disconnect(
+            &self.dead,
+            self.inner.write_endpoint(endpoint, data, timeout_ms),
+        )
     }
-    fn read_endpoint(&mut self, endpoint: u8, buf: &mut [u8], timeout_ms: u32) -> zerorgb_core::Result<usize> {
-        track_disconnect(&self.dead, self.inner.read_endpoint(endpoint, buf, timeout_ms))
+    fn read_endpoint(
+        &mut self,
+        endpoint: u8,
+        buf: &mut [u8],
+        timeout_ms: u32,
+    ) -> zerorgb_core::Result<usize> {
+        track_disconnect(
+            &self.dead,
+            self.inner.read_endpoint(endpoint, buf, timeout_ms),
+        )
     }
 }
 
@@ -243,6 +271,7 @@ struct DeviceEntry {
     telemetry: Arc<Mutex<Telemetry>>,
     join: Option<JoinHandle<()>>,
     generation: u64,
+    external: bool,
 }
 
 struct Inner {
@@ -307,7 +336,17 @@ impl Runtime {
         if config.enable_smbus_ram {
             smbus_backends.push(Arc::new(zerorgb_transport::PawnioSmbusBackend::new()));
         }
-        Self::start_inner(config, backends, usb_backends, i2c_backends, smbus_backends, factories, summaries, Some(loader), sensors::default_sources())
+        Self::start_inner(
+            config,
+            backends,
+            usb_backends,
+            i2c_backends,
+            smbus_backends,
+            factories,
+            summaries,
+            Some(loader),
+            sensors::default_sources(),
+        )
     }
 
     /// Start with explicit backends and driver factories (embedding and tests).
@@ -319,7 +358,17 @@ impl Runtime {
         factories: Vec<Arc<dyn DriverFactory>>,
         plugin_summaries: Vec<PluginSummary>,
     ) -> anyhow::Result<Arc<Runtime>> {
-        Self::start_inner(config, backends, usb_backends, Vec::new(), Vec::new(), factories, plugin_summaries, None, Vec::new())
+        Self::start_inner(
+            config,
+            backends,
+            usb_backends,
+            Vec::new(),
+            Vec::new(),
+            factories,
+            plugin_summaries,
+            None,
+            Vec::new(),
+        )
     }
 
     /// [`Runtime::start_with`] plus custom system sensor sources (none by default, so tests
@@ -332,7 +381,17 @@ impl Runtime {
         plugin_summaries: Vec<PluginSummary>,
         sensor_sources: Vec<Box<dyn zerorgb_core::sensor::SensorSource>>,
     ) -> anyhow::Result<Arc<Runtime>> {
-        Self::start_inner(config, backends, usb_backends, Vec::new(), Vec::new(), factories, plugin_summaries, None, sensor_sources)
+        Self::start_inner(
+            config,
+            backends,
+            usb_backends,
+            Vec::new(),
+            Vec::new(),
+            factories,
+            plugin_summaries,
+            None,
+            sensor_sources,
+        )
     }
 
     /// [`Runtime::start_with`] plus I2C backends.
@@ -344,7 +403,17 @@ impl Runtime {
         factories: Vec<Arc<dyn DriverFactory>>,
         plugin_summaries: Vec<PluginSummary>,
     ) -> anyhow::Result<Arc<Runtime>> {
-        Self::start_inner(config, backends, usb_backends, i2c_backends, Vec::new(), factories, plugin_summaries, None, Vec::new())
+        Self::start_inner(
+            config,
+            backends,
+            usb_backends,
+            i2c_backends,
+            Vec::new(),
+            factories,
+            plugin_summaries,
+            None,
+            Vec::new(),
+        )
     }
 
     /// [`Runtime::start_with`] plus SMBus backends (for RAM RGB tests).
@@ -352,7 +421,17 @@ impl Runtime {
         config: RuntimeConfig,
         smbus_backends: Vec<Arc<dyn SmbusBackend>>,
     ) -> anyhow::Result<Arc<Runtime>> {
-        Self::start_inner(config, Vec::new(), Vec::new(), Vec::new(), smbus_backends, Vec::new(), Vec::new(), None, Vec::new())
+        Self::start_inner(
+            config,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            smbus_backends,
+            Vec::new(),
+            Vec::new(),
+            None,
+            Vec::new(),
+        )
     }
     #[allow(clippy::too_many_arguments)]
     fn start_inner(
@@ -379,17 +458,27 @@ impl Runtime {
             plugins: RwLock::new(plugin_summaries),
             loader,
             devices: RwLock::new(BTreeMap::new()),
-            state: Mutex::new(StateStore { user, ..StateStore::default() }),
+            state: Mutex::new(StateStore {
+                user,
+                ..StateStore::default()
+            }),
             events,
             mgr_tx,
             started: Instant::now(),
-            sensors: Arc::new(sensors::SensorHub::start(sensor_sources, sensors::DEFAULT_POLL_INTERVAL)),
+            sensors: Arc::new(sensors::SensorHub::start(
+                sensor_sources,
+                sensors::DEFAULT_POLL_INTERVAL,
+            )),
         });
         let mgr_inner = Arc::clone(&inner);
         let handle = std::thread::Builder::new()
             .name("zerorgb-manager".into())
             .spawn(move || Manager::new(mgr_inner).run(mgr_rx))?;
-        Ok(Arc::new(Runtime { inner, manager: Mutex::new(Some(handle)), stopped: AtomicBool::new(false) }))
+        Ok(Arc::new(Runtime {
+            inner,
+            manager: Mutex::new(Some(handle)),
+            stopped: AtomicBool::new(false),
+        }))
     }
 
     /// Stop all running drivers (releasing USB/HID handles) and flush state before system sleep.
@@ -441,6 +530,27 @@ impl Runtime {
     pub fn config(&self) -> &RuntimeConfig {
         &self.inner.config
     }
+
+    /// Register an externally driven device (e.g. an MQTT-controlled light).
+    /// Non-blocking; ignored if the runtime is already shut down.
+    pub fn add_driver(&self, driver: Box<dyn DeviceDriver>) {
+        if !self.stopped.load(Ordering::SeqCst) {
+            let _ = self
+                .inner
+                .mgr_tx
+                .send(ManagerMsg::AddExternalDriver(driver));
+        }
+    }
+
+    /// Remove an externally driven device by id. Non-blocking.
+    pub fn remove_driver(&self, id: &DeviceId) {
+        if !self.stopped.load(Ordering::SeqCst) {
+            let _ = self
+                .inner
+                .mgr_tx
+                .send(ManagerMsg::RemoveExternalDriver(id.clone()));
+        }
+    }
 }
 
 impl Drop for Runtime {
@@ -468,14 +578,23 @@ impl Inner {
         devices: &BTreeMap<DeviceId, DeviceEntry>,
         target: &Target,
     ) -> Result<Vec<(DeviceId, String)>, ApiError> {
-        let zones_of = |e: &DeviceEntry| e.info.zones.iter().map(|z| (e.info.id.clone(), z.id.clone())).collect::<Vec<_>>();
+        let zones_of = |e: &DeviceEntry| {
+            e.info
+                .zones
+                .iter()
+                .map(|z| (e.info.id.clone(), z.id.clone()))
+                .collect::<Vec<_>>()
+        };
         match target {
             Target::All => Ok(devices.values().flat_map(zones_of).collect()),
-            Target::Device { device } => {
-                devices.get(device).map(zones_of).ok_or_else(|| not_found(format!("no such device: {device}")))
-            }
+            Target::Device { device } => devices
+                .get(device)
+                .map(zones_of)
+                .ok_or_else(|| not_found(format!("no such device: {device}"))),
             Target::Zone { device, zone } => {
-                let e = devices.get(device).ok_or_else(|| not_found(format!("no such device: {device}")))?;
+                let e = devices
+                    .get(device)
+                    .ok_or_else(|| not_found(format!("no such device: {device}")))?;
                 if e.info.zones.iter().any(|z| &z.id == zone) {
                     Ok(vec![(device.clone(), zone.clone())])
                 } else {
@@ -486,7 +605,12 @@ impl Inner {
     }
 
     /// Push the effective state to the given devices' workers and emit `StateChanged`.
-    fn push_and_emit(&self, devices: &BTreeMap<DeviceId, DeviceEntry>, state: &StateStore, ids: &[DeviceId]) {
+    fn push_and_emit(
+        &self,
+        devices: &BTreeMap<DeviceId, DeviceEntry>,
+        state: &StateStore,
+        ids: &[DeviceId],
+    ) {
         for id in ids {
             if let Some(e) = devices.get(id) {
                 let _ = e.tx.send(WorkerCmd::Apply(state.desired(&e.info)));
@@ -523,6 +647,27 @@ impl Inner {
         // Signal all first so drivers shut down in parallel, then join.
         for e in self.devices.read().values() {
             let _ = e.tx.send(WorkerCmd::Stop);
+        }
+        for id in ids {
+            self.stop_device(&id);
+        }
+    }
+
+    fn stop_plugin_devices(&self) {
+        let ids: Vec<DeviceId> = self
+            .devices
+            .read()
+            .iter()
+            .filter(|(_, e)| !e.external)
+            .map(|(id, _)| id.clone())
+            .collect();
+        {
+            let devices = self.devices.read();
+            for id in &ids {
+                if let Some(e) = devices.get(id) {
+                    let _ = e.tx.send(WorkerCmd::Stop);
+                }
+            }
         }
         for id in ids {
             self.stop_device(&id);
@@ -566,7 +711,9 @@ fn validate_mode(
                     .and_then(|e| e.info.zones.iter().find(|z| &z.id == zone))
                     .is_some_and(|z| z.hardware_effects.iter().any(|fx| &fx.id == effect));
                 if !offered {
-                    return Err(invalid(format!("unknown hardware effect {effect:?} for {device}#{zone}")));
+                    return Err(invalid(format!(
+                        "unknown hardware effect {effect:?} for {device}#{zone}"
+                    )));
                 }
             }
             return Ok(());
@@ -581,9 +728,17 @@ fn validate_mode(
 fn validate_policy(policy: &FanPolicy) -> Result<(), ApiError> {
     match policy {
         FanPolicy::Fixed { percent } if *percent > 100 => Err(invalid("percent must be 0..=100")),
-        FanPolicy::Curve(c) if c.points.is_empty() => Err(invalid("fan curve needs at least one point")),
-        FanPolicy::Curve(c) if c.points.iter().any(|p| p.percent > 100 || !p.temp_c.is_finite()) => {
-            Err(invalid("curve points need finite temperatures and percent 0..=100"))
+        FanPolicy::Curve(c) if c.points.is_empty() => {
+            Err(invalid("fan curve needs at least one point"))
+        }
+        FanPolicy::Curve(c)
+            if c.points
+                .iter()
+                .any(|p| p.percent > 100 || !p.temp_c.is_finite()) =>
+        {
+            Err(invalid(
+                "curve points need finite temperatures and percent 0..=100",
+            ))
         }
         _ => Ok(()),
     }
@@ -600,7 +755,13 @@ fn validate_display_state(state: &zerorgb_core::display::DisplayState) -> Result
         zerorgb_core::display::DisplayMode::Media { path, .. } if path.trim().is_empty() => {
             Err(invalid("media path is empty"))
         }
-        zerorgb_core::display::DisplayMode::Gauge { style, sensor, min, max, .. } => {
+        zerorgb_core::display::DisplayMode::Gauge {
+            style,
+            sensor,
+            min,
+            max,
+            ..
+        } => {
             if sensor.trim().is_empty() {
                 return Err(invalid("gauge sensor is empty"));
             }
@@ -608,19 +769,36 @@ fn validate_display_state(state: &zerorgb_core::display::DisplayState) -> Result
                 return Err(invalid("gauge needs finite min < max"));
             }
             if !zerorgb_core::display::GAUGE_STYLES.contains(&style.as_str()) {
-                return Err(invalid(format!("unknown gauge style {style:?} (supported: {})", zerorgb_core::display::GAUGE_STYLES.join(", "))));
+                return Err(invalid(format!(
+                    "unknown gauge style {style:?} (supported: {})",
+                    zerorgb_core::display::GAUGE_STYLES.join(", ")
+                )));
             }
             Ok(())
         }
-        zerorgb_core::display::DisplayMode::Panel { layout, sensors, widgets, .. } => {
+        zerorgb_core::display::DisplayMode::Panel {
+            layout,
+            sensors,
+            widgets,
+            ..
+        } => {
             if !zerorgb_core::display::PANEL_LAYOUTS.contains(&layout.as_str()) {
-                return Err(invalid(format!("unknown panel layout {layout:?} (supported: {})", zerorgb_core::display::PANEL_LAYOUTS.join(", "))));
+                return Err(invalid(format!(
+                    "unknown panel layout {layout:?} (supported: {})",
+                    zerorgb_core::display::PANEL_LAYOUTS.join(", ")
+                )));
             }
             if sensors.len() > zerorgb_core::display::PANEL_MAX_SLOTS {
-                return Err(invalid(format!("a panel shows at most {} sensors", zerorgb_core::display::PANEL_MAX_SLOTS)));
+                return Err(invalid(format!(
+                    "a panel shows at most {} sensors",
+                    zerorgb_core::display::PANEL_MAX_SLOTS
+                )));
             }
             if widgets.len() > zerorgb_core::display::PANEL_MAX_WIDGETS {
-                return Err(invalid(format!("a panel shows at most {} widgets", zerorgb_core::display::PANEL_MAX_WIDGETS)));
+                return Err(invalid(format!(
+                    "a panel shows at most {} widgets",
+                    zerorgb_core::display::PANEL_MAX_WIDGETS
+                )));
             }
             for w in widgets {
                 if w.kind != zerorgb_core::display::PanelWidgetKind::Clock {
@@ -647,7 +825,11 @@ impl ControlPlane for Runtime {
         }
         let now = Instant::now();
         match cmd {
-            Command::SetLighting { target, mode, ttl_secs } => {
+            Command::SetLighting {
+                target,
+                mode,
+                ttl_secs,
+            } => {
                 let devices = inner.devices.read();
                 let zones = Inner::resolve_zones(&devices, &target)?;
                 validate_mode(&mode, &devices, &zones)?;
@@ -661,21 +843,37 @@ impl ControlPlane for Runtime {
                 }
                 inner.push_and_emit(&devices, &state, &ids);
             }
-            Command::SetFanPolicy { device, channel, policy, ttl_secs } => {
+            Command::SetFanPolicy {
+                device,
+                channel,
+                policy,
+                ttl_secs,
+            } => {
                 validate_policy(&policy)?;
                 let devices = inner.devices.read();
-                let e = devices.get(&device).ok_or_else(|| not_found(format!("no such device: {device}")))?;
+                let e = devices
+                    .get(&device)
+                    .ok_or_else(|| not_found(format!("no such device: {device}")))?;
                 if !e.info.fans.iter().any(|c| c.id == channel) {
-                    return Err(not_found(format!("no such fan channel: {device}#{channel}")));
+                    return Err(not_found(format!(
+                        "no such fan channel: {device}#{channel}"
+                    )));
                 }
                 let mut state = inner.state.lock();
                 state.set_fan(&device, &channel, policy, ttl_secs, now);
                 inner.push_and_emit(&devices, &state, &[device]);
             }
-            Command::SetDisplay { device, display, state: display_state, ttl_secs } => {
+            Command::SetDisplay {
+                device,
+                display,
+                state: display_state,
+                ttl_secs,
+            } => {
                 validate_display_state(&display_state)?;
                 let devices = inner.devices.read();
-                let e = devices.get(&device).ok_or_else(|| not_found(format!("no such device: {device}")))?;
+                let e = devices
+                    .get(&device)
+                    .ok_or_else(|| not_found(format!("no such device: {device}")))?;
                 if !e.info.displays.iter().any(|d| d.id == display) {
                     return Err(not_found(format!("no such display: {device}#{display}")));
                 }
@@ -687,12 +885,22 @@ impl ControlPlane for Runtime {
                     let _ = inner.mgr_tx.send(ManagerMsg::Flush);
                 }
             }
-            Command::SetDeviceSettings { device, values, reset } => {
+            Command::SetDeviceSettings {
+                device,
+                values,
+                reset,
+            } => {
                 {
                     let devices = inner.devices.read();
-                    let e = devices.get(&device).ok_or_else(|| not_found(format!("no such device: {device}")))?;
+                    let e = devices
+                        .get(&device)
+                        .ok_or_else(|| not_found(format!("no such device: {device}")))?;
                     let descriptor = |key: &str| {
-                        e.info.settings.iter().find(|d| d.key == key).ok_or_else(|| invalid(format!("unknown setting {key:?}")))
+                        e.info
+                            .settings
+                            .iter()
+                            .find(|d| d.key == key)
+                            .ok_or_else(|| invalid(format!("unknown setting {key:?}")))
                     };
                     for (key, value) in &values {
                         descriptor(key)?.validate(value).map_err(invalid)?;
@@ -754,11 +962,17 @@ impl ControlPlane for Runtime {
             Query::Devices => {
                 let devices = inner.devices.read();
                 let state = inner.state.lock();
-                Response::Devices(devices.values().map(|e| state.snapshot(&e.info, &e.telemetry.lock())).collect())
+                Response::Devices(
+                    devices
+                        .values()
+                        .map(|e| state.snapshot(&e.info, &e.telemetry.lock()))
+                        .collect(),
+                )
             }
             Query::Effects => Response::Effects(
-                catch_unwind(zerorgb_engine::effects::builtin_effects)
-                    .map_err(|_| ApiError::new(ErrorCode::Internal, "effect registry unavailable"))?,
+                catch_unwind(zerorgb_engine::effects::builtin_effects).map_err(|_| {
+                    ApiError::new(ErrorCode::Internal, "effect registry unavailable")
+                })?,
             ),
             Query::Sensors => Response::Sensors(inner.sensors.list()),
             Query::Plugins => Response::Plugins(inner.plugins.read().clone()),
@@ -766,8 +980,18 @@ impl ControlPlane for Runtime {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
                 uptime_secs: inner.started.elapsed().as_secs(),
                 device_count: inner.devices.read().len(),
-                plugin_count: inner.plugins.read().iter().filter(|p| p.error.is_none()).count(),
-                plugin_dirs: inner.config.plugin_dirs.iter().map(|p| p.display().to_string()).collect(),
+                plugin_count: inner
+                    .plugins
+                    .read()
+                    .iter()
+                    .filter(|p| p.error.is_none())
+                    .count(),
+                plugin_dirs: inner
+                    .config
+                    .plugin_dirs
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect(),
             }),
         })
     }
@@ -822,7 +1046,14 @@ type PlanKey = (String, String, u8, u8);
 fn plan_key(plan: &ClaimPlan) -> Vec<PlanKey> {
     plan.endpoints
         .iter()
-        .map(|e| (e.role.clone(), e.info.path().to_owned(), e.usb_interface, e.i2c_address))
+        .map(|e| {
+            (
+                e.role.clone(),
+                e.info.path().to_owned(),
+                e.usb_interface,
+                e.i2c_address,
+            )
+        })
         .collect()
 }
 
@@ -883,7 +1114,7 @@ impl Manager {
                     if !self.suspended {
                         self.suspended = true;
                         self.smbus_epoch.fetch_add(1, Ordering::Relaxed);
-                        self.inner.stop_all_devices();
+                        self.inner.stop_plugin_devices();
                         for b in &self.inner.smbus_backends {
                             b.release();
                         }
@@ -915,7 +1146,37 @@ impl Manager {
                 Ok(ManagerMsg::SmbusDriver(epoch, drv)) => {
                     if !self.suspended && epoch == self.smbus_epoch.load(Ordering::Relaxed) {
                         self.smbus_denied = false;
-                        let _ = self.add_device(ClaimPlan { endpoints: Vec::new() }, Vec::new(), drv);
+                        let _ = self.add_device_with_kind(
+                            ClaimPlan {
+                                endpoints: Vec::new(),
+                            },
+                            Vec::new(),
+                            drv,
+                            false,
+                        );
+                    }
+                }
+                Ok(ManagerMsg::AddExternalDriver(drv)) => {
+                    if !self.suspended {
+                        let _ = self.add_device_with_kind(
+                            ClaimPlan {
+                                endpoints: Vec::new(),
+                            },
+                            Vec::new(),
+                            drv,
+                            true,
+                        );
+                    }
+                }
+                Ok(ManagerMsg::RemoveExternalDriver(id)) => {
+                    if self
+                        .inner
+                        .devices
+                        .read()
+                        .get(&id)
+                        .is_some_and(|e| e.external)
+                    {
+                        self.inner.stop_device(&id);
                     }
                 }
                 Ok(ManagerMsg::SmbusPermissionDenied(epoch, msg)) => {
@@ -924,10 +1185,13 @@ impl Manager {
                         && !self.smbus_denied
                     {
                         self.smbus_denied = true;
-                        tracing::warn!("SMBus RAM detection requires administrator privileges: {msg}");
+                        tracing::warn!(
+                            "SMBus RAM detection requires administrator privileges: {msg}"
+                        );
                         self.inner.emit(Event::Alert {
                             level: AlertLevel::Warning,
-                            message: "RAM RGB control via PawnIO requires administrator privileges".into(),
+                            message: "RAM RGB control via PawnIO requires administrator privileges"
+                                .into(),
                         });
                     }
                 }
@@ -937,7 +1201,12 @@ impl Manager {
                     }
                 }
                 Ok(ManagerMsg::Worker(WorkerNote::Gone(id, generation))) => {
-                    let current = self.inner.devices.read().get(&id).is_some_and(|e| e.generation == generation);
+                    let current = self
+                        .inner
+                        .devices
+                        .read()
+                        .get(&id)
+                        .is_some_and(|e| e.generation == generation);
                     if current {
                         self.inner.stop_device(&id);
                     }
@@ -984,8 +1253,8 @@ impl Manager {
             self.backoff.clear();
             return;
         };
-        // Drivers belong to the old plugin instances: stop them all first.
-        self.inner.stop_all_devices();
+        // Drivers belong to the old plugin instances: stop them first (keep external drivers).
+        self.inner.stop_plugin_devices();
         self.smbus_epoch.fetch_add(1, Ordering::Relaxed);
         for b in &self.inner.smbus_backends {
             b.release();
@@ -1007,13 +1276,25 @@ impl Manager {
         for i in 0..self.enumerate_failing.len() {
             let (name, result) = if i < hid_count {
                 let b = &inner.hid_backends[i];
-                (b.name(), guarded(|| b.enumerate()).map(|l| l.into_iter().map(TransportInfo::Hid).collect::<Vec<_>>()))
+                (
+                    b.name(),
+                    guarded(|| b.enumerate())
+                        .map(|l| l.into_iter().map(TransportInfo::Hid).collect::<Vec<_>>()),
+                )
             } else if i < hid_count + inner.usb_backends.len() {
                 let b = &inner.usb_backends[i - hid_count];
-                (b.name(), guarded(|| b.enumerate()).map(|l| l.into_iter().map(TransportInfo::Usb).collect::<Vec<_>>()))
+                (
+                    b.name(),
+                    guarded(|| b.enumerate())
+                        .map(|l| l.into_iter().map(TransportInfo::Usb).collect::<Vec<_>>()),
+                )
             } else {
                 let b = &inner.i2c_backends[i - hid_count - inner.usb_backends.len()];
-                (b.name(), guarded(|| b.enumerate()).map(|l| l.into_iter().map(TransportInfo::I2c).collect::<Vec<_>>()))
+                (
+                    b.name(),
+                    guarded(|| b.enumerate())
+                        .map(|l| l.into_iter().map(TransportInfo::I2c).collect::<Vec<_>>()),
+                )
             };
             match result {
                 Ok(list) => {
@@ -1046,7 +1327,9 @@ impl Manager {
             .values()
             .filter(|e| {
                 e.endpoints.first().is_some_and(|ep| {
-                    present[ep.source].as_ref().is_some_and(|l| !l.iter().any(|i| i.path() == ep.path))
+                    present[ep.source]
+                        .as_ref()
+                        .is_some_and(|l| !l.iter().any(|i| i.path() == ep.path))
                 })
             })
             .map(|e| e.info.id.clone())
@@ -1061,7 +1344,9 @@ impl Manager {
             .flat_map(|(si, l)| l.iter().flatten().map(move |i| (si, i.clone())))
             .collect();
         let all_paths: HashSet<&str> = all.iter().map(|(_, i)| i.path()).collect();
-        if all_paths.len() != self.last_paths.len() || all_paths.iter().any(|p| !self.last_paths.contains(*p)) {
+        if all_paths.len() != self.last_paths.len()
+            || all_paths.iter().any(|p| !self.last_paths.contains(*p))
+        {
             self.last_paths = all_paths.iter().map(|p| (*p).to_owned()).collect();
             self.last_change = Instant::now();
         }
@@ -1069,8 +1354,12 @@ impl Manager {
         self.denied.retain(|p| all_paths.contains(p.as_str()));
 
         // Additions.
-        let mut claimed: HashSet<String> =
-            inner.devices.read().values().flat_map(|e| e.endpoints.iter().map(|ep| ep.path.clone())).collect();
+        let mut claimed: HashSet<String> = inner
+            .devices
+            .read()
+            .values()
+            .flat_map(|e| e.endpoints.iter().map(|ep| ep.path.clone()))
+            .collect();
         let factories = inner.factories.read().clone();
         let now = Instant::now();
         for (_, primary) in &all {
@@ -1078,13 +1367,17 @@ impl Manager {
             if claimed.contains(path) || self.backoff.get(path).is_some_and(|b| b.next > now) {
                 continue;
             }
-            let Some(factory) =
-                factories.iter().find(|f| catch_unwind(AssertUnwindSafe(|| f.matches(primary))).unwrap_or(false))
+            let Some(factory) = factories
+                .iter()
+                .find(|f| catch_unwind(AssertUnwindSafe(|| f.matches(primary))).unwrap_or(false))
             else {
                 continue;
             };
-            let unclaimed: Vec<TransportInfo> =
-                all.iter().filter(|(_, i)| !claimed.contains(i.path())).map(|(_, i)| i.clone()).collect();
+            let unclaimed: Vec<TransportInfo> = all
+                .iter()
+                .filter(|(_, i)| !claimed.contains(i.path()))
+                .map(|(_, i)| i.clone())
+                .collect();
             let plan = match catch_unwind(AssertUnwindSafe(|| factory.plan(primary, &unclaimed))) {
                 Ok(Some(plan)) if plan_is_sane(&plan, primary, &unclaimed) => plan,
                 Ok(Some(_)) => {
@@ -1092,7 +1385,10 @@ impl Manager {
                     continue;
                 }
                 Ok(None) => {
-                    tracing::debug!("{}: {path} matches but its companions are missing", factory.id());
+                    tracing::debug!(
+                        "{}: {path} matches but its companions are missing",
+                        factory.id()
+                    );
                     continue;
                 }
                 Err(_) => {
@@ -1111,7 +1407,11 @@ impl Manager {
                 .into_iter()
                 .map(|(o, dead)| {
                     let ep_path = o.info.path().to_owned();
-                    let ep = ClaimedEndpoint { source: source_of(&all, &ep_path), path: ep_path, dead };
+                    let ep = ClaimedEndpoint {
+                        source: source_of(&all, &ep_path),
+                        path: ep_path,
+                        dead,
+                    };
                     (o, ep)
                 })
                 .unzip();
@@ -1124,7 +1424,12 @@ impl Manager {
                         self.backoff.remove(path);
                         claimed.extend(sources.into_iter().map(|e| e.path));
                     } else {
-                        self.fail(path, factory.id(), path, &Error::Other("duplicate device id".into()));
+                        self.fail(
+                            path,
+                            factory.id(),
+                            path,
+                            &Error::Other("duplicate device id".into()),
+                        );
                     }
                 }
                 Err(e) => self.fail(path, factory.id(), path, &e),
@@ -1167,8 +1472,8 @@ impl Manager {
                         }
                         Err(Error::PermissionDenied(msg)) => {
                             if epoch_ref.load(Ordering::Relaxed) == epoch {
-                                let _ = manager_tx
-                                    .send(ManagerMsg::SmbusPermissionDenied(epoch, msg));
+                                let _ =
+                                    manager_tx.send(ManagerMsg::SmbusPermissionDenied(epoch, msg));
                             }
                         }
                         Err(Error::NotFound(msg)) => {
@@ -1198,38 +1503,62 @@ impl Manager {
     ///   device is removed if something vanished, as above.
     ///
     /// Additions run first, so a new primary claims its companions before running devices grow.
-    fn replan_companions(&mut self, present: &[Option<Vec<TransportInfo>>], all: &[(usize, TransportInfo)]) {
+    fn replan_companions(
+        &mut self,
+        present: &[Option<Vec<TransportInfo>>],
+        all: &[(usize, TransportInfo)],
+    ) {
         let inner = Arc::clone(&self.inner);
         let factories = inner.factories.read().clone();
         let running: Vec<(DeviceId, ClaimPlan, Vec<ClaimedEndpoint>, String)> = inner
             .devices
             .read()
             .values()
-            .map(|e| (e.info.id.clone(), e.plan.clone(), e.endpoints.clone(), e.info.plugin_id.clone()))
+            .filter(|e| !e.external)
+            .map(|e| {
+                (
+                    e.info.id.clone(),
+                    e.plan.clone(),
+                    e.endpoints.clone(),
+                    e.info.plugin_id.clone(),
+                )
+            })
             .collect();
-        self.replan_failed.retain(|id, _| running.iter().any(|(r, ..)| r == id));
-        self.dead_since.retain(|id, _| running.iter().any(|(r, ..)| r == id));
+        self.replan_failed
+            .retain(|id, _| running.iter().any(|(r, ..)| r == id));
+        self.dead_since
+            .retain(|id, _| running.iter().any(|(r, ..)| r == id));
         self.replan_due = None;
         let listed = |path: &str| all.iter().any(|(_, i)| i.path() == path);
         let now = Instant::now();
         for (id, plan, endpoints, plugin_id) in running {
             // An endpoint of a failing source is neither present nor gone: try again later.
-            if endpoints.iter().any(|ep| present.get(ep.source).is_none_or(Option::is_none)) {
+            if endpoints
+                .iter()
+                .any(|ep| present.get(ep.source).is_none_or(Option::is_none))
+            {
                 continue;
             }
-            let Some(primary) = endpoints.first().and_then(|ep| all.iter().find(|(_, i)| i.path() == ep.path)) else {
+            let Some(primary) = endpoints
+                .first()
+                .and_then(|ep| all.iter().find(|(_, i)| i.path() == ep.path))
+            else {
                 continue; // primary gone: removed above
             };
             let primary = &primary.1;
             let vanished = endpoints.iter().any(|ep| !listed(&ep.path));
-            let has_dead = endpoints.iter().any(|ep| ep.dead.load(Ordering::Relaxed) && listed(&ep.path));
+            let has_dead = endpoints
+                .iter()
+                .any(|ep| ep.dead.load(Ordering::Relaxed) && listed(&ep.path));
             let dead_at = if has_dead {
                 Some(*self.dead_since.entry(id.clone()).or_insert(now))
             } else {
                 self.dead_since.remove(&id);
                 None
             };
-            let Some(factory) = factories.iter().find(|f| f.id() == plugin_id) else { continue };
+            let Some(factory) = factories.iter().find(|f| f.id() == plugin_id) else {
+                continue;
+            };
             let others: HashSet<String> = inner
                 .devices
                 .read()
@@ -1237,12 +1566,17 @@ impl Manager {
                 .filter(|e| e.info.id != id)
                 .flat_map(|e| e.endpoints.iter().map(|ep| ep.path.clone()))
                 .collect();
-            let pool: Vec<TransportInfo> =
-                all.iter().filter(|(_, i)| !others.contains(i.path())).map(|(_, i)| i.clone()).collect();
+            let pool: Vec<TransportInfo> = all
+                .iter()
+                .filter(|(_, i)| !others.contains(i.path()))
+                .map(|(_, i)| i.clone())
+                .collect();
             let new_plan = match catch_unwind(AssertUnwindSafe(|| factory.plan(primary, &pool))) {
                 Ok(Some(p)) if plan_is_sane(&p, primary, &pool) => Some(p),
                 Ok(Some(_)) => {
-                    tracing::warn!("{id}: invalid claim plan while re-planning companions, ignoring");
+                    tracing::warn!(
+                        "{id}: invalid claim plan while re-planning companions, ignoring"
+                    );
                     None
                 }
                 Ok(None) => None,
@@ -1266,7 +1600,10 @@ impl Manager {
             }
             let keeps_held = plan.endpoints.iter().all(|old| {
                 !listed(old.info.path())
-                    || new_plan.endpoints.iter().any(|n| n.role == old.role && n.info.path() == old.info.path())
+                    || new_plan
+                        .endpoints
+                        .iter()
+                        .any(|n| n.role == old.role && n.info.path() == old.info.path())
             });
             if !keeps_held {
                 if vanished {
@@ -1274,7 +1611,11 @@ impl Manager {
                 }
                 continue;
             }
-            if self.replan_failed.get(&id).is_some_and(|(k, _, until)| *k == key && now < *until) {
+            if self
+                .replan_failed
+                .get(&id)
+                .is_some_and(|(k, _, until)| *k == key && now < *until)
+            {
                 continue;
             }
             let change_at = dead_at.map_or(self.last_change, |t| self.last_change.max(t));
@@ -1307,8 +1648,11 @@ impl Manager {
                     Some((k, n, _)) if *k == key => n + 1,
                     _ => 1,
                 };
-                let wait = REPLAN_RETRY.saturating_mul(1 << (failures - 1).min(4)).min(CREATE_BACKOFF_MAX);
-                self.replan_failed.insert(id, (key, failures, Instant::now() + wait));
+                let wait = REPLAN_RETRY
+                    .saturating_mul(1 << (failures - 1).min(4))
+                    .min(CREATE_BACKOFF_MAX);
+                self.replan_failed
+                    .insert(id, (key, failures, Instant::now() + wait));
             }
         }
     }
@@ -1349,13 +1693,19 @@ impl Manager {
                     guarded(|| b.open(info, planned.i2c_address))
                         .map(|d| TransportHandle::I2c(Box::new(TrackedI2c { inner: d, dead })))
                 }
-                _ => Err(Error::Other("endpoint kind does not match its backend".into())),
+                _ => Err(Error::Other(
+                    "endpoint kind does not match its backend".into(),
+                )),
             };
             match handle {
                 Ok(handle) => {
                     self.denied.remove(&path);
                     opened.push((
-                        OpenedEndpoint { role: planned.role.clone(), info: planned.info.clone(), handle },
+                        OpenedEndpoint {
+                            role: planned.role.clone(),
+                            info: planned.info.clone(),
+                            handle,
+                        },
                         dead,
                     ));
                 }
@@ -1369,7 +1719,10 @@ impl Manager {
     /// could not be opened (the primary itself or a companion). `PermissionDenied` (another
     /// program holds the device) is logged and alerted once per path, not on every retry.
     fn fail(&mut self, primary: &str, plugin: &str, failing: &str, err: &Error) {
-        let b = self.backoff.entry(primary.to_owned()).or_insert(Backoff { attempts: 0, next: Instant::now() });
+        let b = self.backoff.entry(primary.to_owned()).or_insert(Backoff {
+            attempts: 0,
+            next: Instant::now(),
+        });
         let delay = CREATE_BACKOFF_BASE
             .saturating_mul(1u32 << b.attempts.min(10))
             .min(CREATE_BACKOFF_MAX);
@@ -1384,11 +1737,15 @@ impl Manager {
                     message: format!("{plugin}: {failing} is in use by another program ({err})"),
                 });
             } else {
-                tracing::debug!("{plugin}: {failing} still unavailable ({err}); retry #{attempts} in {secs}s");
+                tracing::debug!(
+                    "{plugin}: {failing} still unavailable ({err}); retry #{attempts} in {secs}s"
+                );
             }
             return;
         }
-        tracing::warn!("{plugin}: cannot initialize {primary} ({err}); retry #{attempts} in {secs}s");
+        tracing::warn!(
+            "{plugin}: cannot initialize {primary} ({err}); retry #{attempts} in {secs}s"
+        );
     }
 
     /// Spawn the worker thread of `driver`. The caller holds the `devices` write lock and the
@@ -1416,8 +1773,16 @@ impl Manager {
         };
         let generation = ctx.generation;
         let id = &info.id;
-        match std::thread::Builder::new().name(format!("zerorgb-dev-{id}")).spawn(move || worker::run(ctx)) {
-            Ok(join) => Some(SpawnedWorker { tx, telemetry, join, generation }),
+        match std::thread::Builder::new()
+            .name(format!("zerorgb-dev-{id}"))
+            .spawn(move || worker::run(ctx))
+        {
+            Ok(join) => Some(SpawnedWorker {
+                tx,
+                telemetry,
+                join,
+                generation,
+            }),
             Err(e) => {
                 tracing::error!("{id}: cannot spawn worker: {e}");
                 None
@@ -1426,7 +1791,22 @@ impl Manager {
     }
 
     /// Spawn a worker for a freshly created driver. Returns false on duplicate ids.
-    fn add_device(&self, plan: ClaimPlan, endpoints: Vec<ClaimedEndpoint>, mut driver: Box<dyn DeviceDriver>) -> bool {
+    fn add_device(
+        &self,
+        plan: ClaimPlan,
+        endpoints: Vec<ClaimedEndpoint>,
+        driver: Box<dyn DeviceDriver>,
+    ) -> bool {
+        self.add_device_with_kind(plan, endpoints, driver, false)
+    }
+
+    fn add_device_with_kind(
+        &self,
+        plan: ClaimPlan,
+        endpoints: Vec<ClaimedEndpoint>,
+        mut driver: Box<dyn DeviceDriver>,
+        external: bool,
+    ) -> bool {
         let inner = &self.inner;
         let info = match catch_unwind(AssertUnwindSafe(|| driver.info().clone())) {
             Ok(i) => i,
@@ -1443,13 +1823,28 @@ impl Manager {
             return false;
         }
         let state = inner.state.lock();
-        let Some(SpawnedWorker { tx, telemetry, join, generation }) = self.spawn_worker(&info, driver, &state) else {
+        let Some(SpawnedWorker {
+            tx,
+            telemetry,
+            join,
+            generation,
+        }) = self.spawn_worker(&info, driver, &state)
+        else {
             return false;
         };
         let snap = state.snapshot(&info, &telemetry.lock());
         devices.insert(
             id.clone(),
-            DeviceEntry { info, plan, endpoints: endpoints.clone(), tx, telemetry, join: Some(join), generation },
+            DeviceEntry {
+                info,
+                plan,
+                endpoints: endpoints.clone(),
+                tx,
+                telemetry,
+                join: Some(join),
+                generation,
+                external,
+            },
         );
         let paths: Vec<&str> = endpoints.iter().map(|e| e.path.as_str()).collect();
         tracing::info!("{id}: added ({})", paths.join(", "));
@@ -1472,9 +1867,19 @@ impl Manager {
         let inner = Arc::clone(&self.inner);
         let taken = {
             let mut devices = inner.devices.write();
-            devices.get_mut(id).map(|e| (e.plan.clone(), e.endpoints.clone(), e.info.plugin_id.clone(), e.tx.clone(), e.join.take()))
+            devices.get_mut(id).map(|e| {
+                (
+                    e.plan.clone(),
+                    e.endpoints.clone(),
+                    e.info.plugin_id.clone(),
+                    e.tx.clone(),
+                    e.join.take(),
+                )
+            })
         };
-        let Some((old_plan, old_endpoints, plugin_id, tx, join)) = taken else { return false };
+        let Some((old_plan, old_endpoints, plugin_id, tx, join)) = taken else {
+            return false;
+        };
         let _ = tx.send(WorkerCmd::Stop);
         if let Some(h) = join {
             if h.join().is_err() {
@@ -1483,7 +1888,12 @@ impl Manager {
         }
         let old_sources: Vec<usize> = old_endpoints.iter().map(|c| c.source).collect();
         let hot_plug = replacement.is_some();
-        let factory = inner.factories.read().iter().find(|f| f.id() == plugin_id).cloned();
+        let factory = inner
+            .factories
+            .read()
+            .iter()
+            .find(|f| f.id() == plugin_id)
+            .cloned();
         let mut attempts = Vec::new();
         let same_plan = match &replacement {
             Some((new_plan, _)) => plan_key(new_plan) == plan_key(&old_plan),
@@ -1504,37 +1914,65 @@ impl Manager {
             idx += 1;
             let mut failing_companion: Option<String> = None;
             let result = (|| -> Result<RecreatedDriver, Error> {
-                let factory = factory.clone().ok_or_else(|| Error::NotFound(format!("plugin {plugin_id}")))?;
-                let all: Vec<(usize, TransportInfo)> =
-                    plan.endpoints.iter().zip(&sources).map(|(p, &si)| (si, p.info.clone())).collect();
+                let factory = factory
+                    .clone()
+                    .ok_or_else(|| Error::NotFound(format!("plugin {plugin_id}")))?;
+                let all: Vec<(usize, TransportInfo)> = plan
+                    .endpoints
+                    .iter()
+                    .zip(&sources)
+                    .map(|(p, &si)| (si, p.info.clone()))
+                    .collect();
                 let opened_with_dead = self.open_plan(&plan, &all).map_err(|(failing, e)| {
-                    if plan.endpoints.first().is_some_and(|primary| primary.info.path() != failing) {
+                    if plan
+                        .endpoints
+                        .first()
+                        .is_some_and(|primary| primary.info.path() != failing)
+                    {
                         failing_companion = Some(failing);
                     }
                     e
                 })?;
-                let (opened, endpoints): (Vec<OpenedEndpoint>, Vec<ClaimedEndpoint>) = opened_with_dead
-                    .into_iter()
-                    .zip(&sources)
-                    .map(|((o, dead), &source)| {
-                        let path = o.info.path().to_owned();
-                        (o, ClaimedEndpoint { source, path, dead })
-                    })
-                    .unzip();
+                let (opened, endpoints): (Vec<OpenedEndpoint>, Vec<ClaimedEndpoint>) =
+                    opened_with_dead
+                        .into_iter()
+                        .zip(&sources)
+                        .map(|((o, dead), &source)| {
+                            let path = o.info.path().to_owned();
+                            (o, ClaimedEndpoint { source, path, dead })
+                        })
+                        .unzip();
                 let settings = inner.state.lock().settings_of(id);
                 let driver = guarded(|| factory.create(opened, &settings))?;
                 let info = catch_unwind(AssertUnwindSafe(|| driver.info().clone()))
                     .map_err(|_| Error::Other("driver panicked".into()))?;
                 if &info.id != id {
-                    return Err(Error::Other(format!("device id changed from {id} to {}", info.id)));
+                    return Err(Error::Other(format!(
+                        "device id changed from {id} to {}",
+                        info.id
+                    )));
                 }
-                Ok(RecreatedDriver { driver, info, endpoints })
+                Ok(RecreatedDriver {
+                    driver,
+                    info,
+                    endpoints,
+                })
             })();
             match result {
-                Ok(RecreatedDriver { driver, info, endpoints }) => {
+                Ok(RecreatedDriver {
+                    driver,
+                    info,
+                    endpoints,
+                }) => {
                     let mut devices = inner.devices.write();
                     let state = inner.state.lock();
-                    let Some(SpawnedWorker { tx, telemetry, join, generation }) = self.spawn_worker(&info, driver, &state) else {
+                    let Some(SpawnedWorker {
+                        tx,
+                        telemetry,
+                        join,
+                        generation,
+                    }) = self.spawn_worker(&info, driver, &state)
+                    else {
                         drop(state);
                         drop(devices);
                         inner.stop_device(id);
@@ -1544,14 +1982,25 @@ impl Manager {
                     let count = plan.endpoints.len();
                     devices.insert(
                         id.clone(),
-                        DeviceEntry { info, plan, endpoints, tx, telemetry, join: Some(join), generation },
+                        DeviceEntry {
+                            info,
+                            plan,
+                            endpoints,
+                            tx,
+                            telemetry,
+                            join: Some(join),
+                            generation,
+                            external: false,
+                        },
                     );
                     drop(state);
                     drop(devices);
                     match (hot_plug, i) {
                         (false, _) => tracing::info!("{id}: reinitialized with new settings"),
                         (true, 0) => tracing::info!("{id}: reinitialized with {count} endpoint(s)"),
-                        (true, _) => tracing::info!("{id}: reinitialized with its previous endpoints"),
+                        (true, _) => {
+                            tracing::info!("{id}: reinitialized with its previous endpoints")
+                        }
                     }
                     inner.emit(Event::StateChanged(snap));
                     return first_ok;
@@ -1570,11 +2019,13 @@ impl Manager {
                                 .filter(|ep| ep.info.path() != bad_path)
                                 .map(|ep| ep.info.clone())
                                 .collect();
-                            if let Ok(Some(fb_plan)) =
-                                catch_unwind(AssertUnwindSafe(|| factory.plan(&primary.info, &pool)))
-                            {
+                            if let Ok(Some(fb_plan)) = catch_unwind(AssertUnwindSafe(|| {
+                                factory.plan(&primary.info, &pool)
+                            })) {
                                 if plan_is_sane(&fb_plan, &primary.info, &pool)
-                                    && attempts.iter().all(|(p, _)| plan_key(p) != plan_key(&fb_plan))
+                                    && attempts
+                                        .iter()
+                                        .all(|(p, _)| plan_key(p) != plan_key(&fb_plan))
                                 {
                                     let fb_sources: Vec<usize> = fb_plan
                                         .endpoints
@@ -1605,7 +2056,11 @@ impl Manager {
             }
         }
         let e = last_err.unwrap_or_else(|| Error::Other("nothing to recreate".into()));
-        let what = if hot_plug { "after a companion change" } else { "after a settings change" };
+        let what = if hot_plug {
+            "after a companion change"
+        } else {
+            "after a settings change"
+        };
         tracing::warn!("{id}: cannot reinitialize {what}: {e}");
         inner.emit(Event::Alert {
             level: AlertLevel::Warning,
@@ -1619,7 +2074,9 @@ impl Manager {
 
 /// Index of the enumeration source that listed `path`.
 fn source_of(all: &[(usize, TransportInfo)], path: &str) -> usize {
-    all.iter().find(|(_, i)| i.path() == path).map_or(0, |(si, _)| *si)
+    all.iter()
+        .find(|(_, i)| i.path() == path)
+        .map_or(0, |(si, _)| *si)
 }
 
 /// A factory's plan must start with the primary (the only endpoint with the primary role) and use
@@ -1628,7 +2085,9 @@ fn source_of(all: &[(usize, TransportInfo)], path: &str) -> usize {
 /// the factory's business (the plugin host rejects repeats of single roles in `create`).
 fn plan_is_sane(plan: &ClaimPlan, primary: &TransportInfo, unclaimed: &[TransportInfo]) -> bool {
     let mut paths = HashSet::new();
-    plan.endpoints.first().is_some_and(|e| e.info.path() == primary.path() && e.role == zerorgb_core::PRIMARY_ROLE)
+    plan.endpoints
+        .first()
+        .is_some_and(|e| e.info.path() == primary.path() && e.role == zerorgb_core::PRIMARY_ROLE)
         && plan.endpoints.iter().enumerate().all(|(i, e)| {
             (i == 0) == (e.role == zerorgb_core::PRIMARY_ROLE)
                 && paths.insert(e.info.path())

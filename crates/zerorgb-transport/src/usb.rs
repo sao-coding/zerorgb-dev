@@ -26,8 +26,12 @@ pub struct NusbBackend {
 impl NusbBackend {
     pub fn new() -> Result<Self> {
         // Fail early (and visibly) when the USB stack cannot be enumerated at all.
-        let _ = nusb::list_devices().wait().map_err(|e| map_nusb_error(&e, "enumerate USB devices"))?;
-        Ok(Self { descriptor_cache: Mutex::new(HashMap::new()) })
+        let _ = nusb::list_devices()
+            .wait()
+            .map_err(|e| map_nusb_error(&e, "enumerate USB devices"))?;
+        Ok(Self {
+            descriptor_cache: Mutex::new(HashMap::new()),
+        })
     }
 
     fn interfaces_of(&self, dev: &nusb::DeviceInfo, path: &str) -> Vec<UsbInterfaceInfo> {
@@ -38,12 +42,18 @@ impl NusbBackend {
         let from_descriptors = dev.open().wait().ok().map(|d| {
             let mut out = Vec::new();
             // The active configuration only; `configurations()` lists all of them.
-            let active = d.active_configuration().ok().map(|c| c.configuration_value());
+            let active = d
+                .active_configuration()
+                .ok()
+                .map(|c| c.configuration_value());
             for cfg in d.configurations() {
                 if active.is_some_and(|a| a != cfg.configuration_value()) {
                     continue;
                 }
-                for alt in cfg.interface_alt_settings().filter(|a| a.alternate_setting() == 0) {
+                for alt in cfg
+                    .interface_alt_settings()
+                    .filter(|a| a.alternate_setting() == 0)
+                {
                     out.push(UsbInterfaceInfo {
                         number: alt.interface_number(),
                         class: alt.class(),
@@ -116,7 +126,9 @@ impl UsbBackend for NusbBackend {
     }
 
     fn enumerate(&self) -> Result<Vec<UsbDeviceInfo>> {
-        let devices = nusb::list_devices().wait().map_err(|e| map_nusb_error(&e, "enumerate USB devices"))?;
+        let devices = nusb::list_devices()
+            .wait()
+            .map_err(|e| map_nusb_error(&e, "enumerate USB devices"))?;
         let list: Vec<UsbDeviceInfo> = devices
             // Root hubs and hubs are never claimable plugin targets.
             .filter(|d| d.class() != 0x09)
@@ -124,17 +136,24 @@ impl UsbBackend for NusbBackend {
             .collect();
         // Forget cache entries of devices that are gone.
         let live: std::collections::HashSet<&str> = list.iter().map(|i| i.path.as_str()).collect();
-        self.descriptor_cache.lock().retain(|(p, _), _| live.contains(p.as_str()));
+        self.descriptor_cache
+            .lock()
+            .retain(|(p, _), _| live.contains(p.as_str()));
         Ok(list)
     }
 
     fn open(&self, info: &UsbDeviceInfo, interface: u8) -> Result<Box<dyn UsbDevice>> {
-        let devices = nusb::list_devices().wait().map_err(|e| map_nusb_error(&e, "enumerate USB devices"))?;
+        let devices = nusb::list_devices()
+            .wait()
+            .map_err(|e| map_nusb_error(&e, "enumerate USB devices"))?;
         let dev_info = devices
             .filter(|d| d.vendor_id() == info.vendor_id && d.product_id() == info.product_id)
             .find(|d| path_of(d) == info.path)
             .ok_or_else(|| Error::NotFound(info.path.clone()))?;
-        let device = dev_info.open().wait().map_err(|e| map_nusb_error(&e, "open USB device"))?;
+        let device = dev_info
+            .open()
+            .wait()
+            .map_err(|e| map_nusb_error(&e, "open USB device"))?;
         let claimed = device
             .claim_interface(interface)
             .wait()
@@ -143,7 +162,12 @@ impl UsbBackend for NusbBackend {
             .descriptor()
             .map(|d| {
                 d.endpoints()
-                    .map(|ep| (ep.address(), (map_transfer_type(ep.transfer_type()), ep.max_packet_size())))
+                    .map(|ep| {
+                        (
+                            ep.address(),
+                            (map_transfer_type(ep.transfer_type()), ep.max_packet_size()),
+                        )
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -189,14 +213,30 @@ impl NusbDevice {
             let is_in = address & Direction::In as u8 != 0;
             let ctx = format!("open endpoint 0x{address:02x}");
             let handle = match (kind, is_in) {
-                (UsbTransferKind::Bulk, false) => EpHandle::BulkOut(self.claimed.endpoint(address).map_err(|e| map_nusb_error(&e, &ctx))?),
-                (UsbTransferKind::Bulk, true) => EpHandle::BulkIn(self.claimed.endpoint(address).map_err(|e| map_nusb_error(&e, &ctx))?),
-                (UsbTransferKind::Interrupt, false) => EpHandle::IntOut(self.claimed.endpoint(address).map_err(|e| map_nusb_error(&e, &ctx))?),
-                (UsbTransferKind::Interrupt, true) => EpHandle::IntIn(self.claimed.endpoint(address).map_err(|e| map_nusb_error(&e, &ctx))?),
+                (UsbTransferKind::Bulk, false) => EpHandle::BulkOut(
+                    self.claimed
+                        .endpoint(address)
+                        .map_err(|e| map_nusb_error(&e, &ctx))?,
+                ),
+                (UsbTransferKind::Bulk, true) => EpHandle::BulkIn(
+                    self.claimed
+                        .endpoint(address)
+                        .map_err(|e| map_nusb_error(&e, &ctx))?,
+                ),
+                (UsbTransferKind::Interrupt, false) => EpHandle::IntOut(
+                    self.claimed
+                        .endpoint(address)
+                        .map_err(|e| map_nusb_error(&e, &ctx))?,
+                ),
+                (UsbTransferKind::Interrupt, true) => EpHandle::IntIn(
+                    self.claimed
+                        .endpoint(address)
+                        .map_err(|e| map_nusb_error(&e, &ctx))?,
+                ),
                 (other, _) => {
                     return Err(Error::InvalidArgument(format!(
-                        "endpoint 0x{address:02x} is {other:?}; only bulk and interrupt are supported"
-                    )))
+                    "endpoint 0x{address:02x} is {other:?}; only bulk and interrupt are supported"
+                )))
                 }
             };
             self.handles.insert(address, handle);
@@ -240,7 +280,9 @@ impl UsbDevice for NusbDevice {
 
     fn write_endpoint(&mut self, endpoint: u8, data: &[u8], timeout_ms: u32) -> Result<usize> {
         if endpoint & 0x80 != 0 {
-            return Err(Error::InvalidArgument(format!("endpoint 0x{endpoint:02x} is an IN endpoint")));
+            return Err(Error::InvalidArgument(format!(
+                "endpoint 0x{endpoint:02x} is an IN endpoint"
+            )));
         }
         let timeout = Duration::from_millis(u64::from(timeout_ms));
         let (status, actual) = match self.handle(endpoint)? {
@@ -257,7 +299,9 @@ impl UsbDevice for NusbDevice {
 
     fn read_endpoint(&mut self, endpoint: u8, buf: &mut [u8], timeout_ms: u32) -> Result<usize> {
         if endpoint & 0x80 == 0 {
-            return Err(Error::InvalidArgument(format!("endpoint 0x{endpoint:02x} is an OUT endpoint")));
+            return Err(Error::InvalidArgument(format!(
+                "endpoint 0x{endpoint:02x} is an OUT endpoint"
+            )));
         }
         let timeout = Duration::from_millis(u64::from(timeout_ms));
         let len = buf.len();
@@ -326,7 +370,9 @@ mod tests {
     /// path must be unique. Skipped silently when the host has no USB stack.
     #[test]
     fn enumerate_real_bus_has_unique_paths() {
-        let Ok(backend) = NusbBackend::new() else { return };
+        let Ok(backend) = NusbBackend::new() else {
+            return;
+        };
         let list = backend.enumerate().unwrap();
         let mut paths: Vec<&str> = list.iter().map(|d| d.path.as_str()).collect();
         let n = paths.len();

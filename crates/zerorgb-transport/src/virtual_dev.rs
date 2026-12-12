@@ -68,7 +68,10 @@ impl VirtualHandle {
     }
     /// When a feature report SET starts with `prefix`, queue `input` as an input report.
     pub fn respond_to_feature(&self, prefix: &[u8], input: Vec<u8>) {
-        self.state.lock().feature_rules.push((prefix.to_vec(), input));
+        self.state
+            .lock()
+            .feature_rules
+            .push((prefix.to_vec(), input));
     }
     /// Remove the device (enumerate no longer lists it; IO on open handles returns Disconnected).
     pub fn unplug(&self) {
@@ -174,8 +177,8 @@ impl HidBackend for VirtualBackend {
         let devices = self.devices.lock();
         for d in devices.iter() {
             let guard = d.lock();
-            let matches = guard.connected
-                && guard.info.as_ref().is_some_and(|i| i.path == info.path);
+            let matches =
+                guard.connected && guard.info.as_ref().is_some_and(|i| i.path == info.path);
             drop(guard);
             if matches {
                 return Ok(Box::new(VirtualOpenDevice {
@@ -214,8 +217,12 @@ impl HidDevice for VirtualOpenDevice {
     fn write(&mut self, data: &[u8]) -> Result<usize> {
         let mut state = self.connected_state()?;
         state.writes.push(data.to_vec());
-        let fired: Vec<Vec<u8>> =
-            state.write_rules.iter().filter(|(p, _)| data.starts_with(p)).map(|(_, r)| r.clone()).collect();
+        let fired: Vec<Vec<u8>> = state
+            .write_rules
+            .iter()
+            .filter(|(p, _)| data.starts_with(p))
+            .map(|(_, r)| r.clone())
+            .collect();
         state.inputs.extend(fired);
         Ok(data.len())
     }
@@ -223,8 +230,12 @@ impl HidDevice for VirtualOpenDevice {
     fn send_feature_report(&mut self, data: &[u8]) -> Result<()> {
         let mut state = self.connected_state()?;
         state.features_sent.push(data.to_vec());
-        let fired: Vec<Vec<u8>> =
-            state.feature_rules.iter().filter(|(p, _)| data.starts_with(p)).map(|(_, r)| r.clone()).collect();
+        let fired: Vec<Vec<u8>> = state
+            .feature_rules
+            .iter()
+            .filter(|(p, _)| data.starts_with(p))
+            .map(|(_, r)| r.clone())
+            .collect();
         state.inputs.extend(fired);
         Ok(())
     }

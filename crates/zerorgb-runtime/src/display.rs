@@ -16,7 +16,9 @@
 //!   when that integer changed (or the keepalive is due). Frames come from a [`GaugeRenderer`]
 //!   LRU shared by every screen of the device with identical gauge settings.
 
+use crate::sensors::SensorHub;
 use crate::worker::WorkerCmd;
+use chrono::{Datelike, Timelike};
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -28,11 +30,12 @@ use tokio::sync::broadcast;
 use zerorgb_api::{AlertLevel, Event};
 use zerorgb_core::device::DeviceId;
 use zerorgb_core::display::{DisplayInfo, DisplayMode, EncodedImage};
-use chrono::{Datelike, Timelike};
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::Rgb;
-use zerorgb_display::{GaugeKey, GaugeParams, GaugeRenderer, MediaFrame, PanelKey, PanelParams, PanelRenderer, RenderError};
-use crate::sensors::SensorHub;
+use zerorgb_display::{
+    GaugeKey, GaugeParams, GaugeRenderer, MediaFrame, PanelKey, PanelParams, PanelRenderer,
+    RenderError,
+};
 
 /// Sensor readings older than this count as missing.
 const SENSOR_MAX_AGE: Duration = Duration::from_secs(5);
@@ -60,7 +63,10 @@ impl FrameSlot {
 
 enum EngineCmd {
     /// `None` stops managing the screen (it keeps showing the last frame).
-    Set { display: String, spec: Option<Spec> },
+    Set {
+        display: String,
+        spec: Option<Spec>,
+    },
     Stop,
 }
 
@@ -80,21 +86,42 @@ impl DisplayEngine {
         events: broadcast::Sender<Event>,
         sensors: Arc<SensorHub>,
     ) -> Option<Self> {
-        let slots: HashMap<String, Arc<FrameSlot>> =
-            displays.iter().map(|d| (d.id.clone(), Arc::new(FrameSlot::default()))).collect();
+        let slots: HashMap<String, Arc<FrameSlot>> = displays
+            .iter()
+            .map(|d| (d.id.clone(), Arc::new(FrameSlot::default())))
+            .collect();
         let (tx, rx) = crossbeam_channel::unbounded();
         let thread_slots = slots.clone();
         let infos = displays.to_vec();
         let join = std::thread::Builder::new()
             .name(format!("zerorgb-disp-{device}"))
-            .spawn(move || Runner { device, infos, slots: thread_slots, notify, events, sensors, plays: HashMap::new(), gauges: HashMap::new() }.run(&rx))
+            .spawn(move || {
+                Runner {
+                    device,
+                    infos,
+                    slots: thread_slots,
+                    notify,
+                    events,
+                    sensors,
+                    plays: HashMap::new(),
+                    gauges: HashMap::new(),
+                }
+                .run(&rx)
+            })
             .map_err(|e| tracing::error!("cannot spawn display thread: {e}"))
             .ok()?;
-        Some(Self { tx, slots, join: Some(join) })
+        Some(Self {
+            tx,
+            slots,
+            join: Some(join),
+        })
     }
 
     pub fn set(&self, display: &str, spec: Option<Spec>) {
-        let _ = self.tx.send(EngineCmd::Set { display: display.to_owned(), spec });
+        let _ = self.tx.send(EngineCmd::Set {
+            display: display.to_owned(),
+            spec,
+        });
     }
 
     pub fn slots(&self) -> impl Iterator<Item = (&String, &Arc<FrameSlot>)> {
@@ -171,10 +198,15 @@ impl Renderer {
 
     fn frame_at(&mut self, key: &LiveKey, idx: usize) -> Result<Arc<EncodedImage>, RenderError> {
         match self {
-            Renderer::Gauge(r) => r.frame_at(key.slots.first().copied().unwrap_or(GaugeKey::NONE), idx),
+            Renderer::Gauge(r) => {
+                r.frame_at(key.slots.first().copied().unwrap_or(GaugeKey::NONE), idx)
+            }
             Renderer::Panel(r) => {
                 let (minute, date) = key.minute.unwrap_or((0, 0));
-                r.frame_at(&PanelKey::new(minute, key.slots.clone()).with_date(date), idx)
+                r.frame_at(
+                    &PanelKey::new(minute, key.slots.clone()).with_date(date),
+                    idx,
+                )
             }
         }
     }
@@ -183,7 +215,10 @@ impl Renderer {
 /// Local time of day in minutes and the local date as `yyyymmdd`.
 fn local_minute() -> (u16, u32) {
     let now = chrono::Local::now();
-    ((now.hour() * 60 + now.minute()) as u16, now.year() as u32 * 10_000 + now.month() * 100 + now.day())
+    (
+        (now.hour() * 60 + now.minute()) as u16,
+        now.year() as u32 * 10_000 + now.month() * 100 + now.day(),
+    )
 }
 
 struct Runner {
@@ -255,19 +290,30 @@ impl Runner {
 
     /// Publish every frame that is due and schedule the next one.
     fn tick(&mut self, now: Instant) {
-        let due: Vec<String> = self.plays.iter().filter(|(_, p)| p.due.is_some_and(|t| t <= now)).map(|(d, _)| d.clone()).collect();
+        let due: Vec<String> = self
+            .plays
+            .iter()
+            .filter(|(_, p)| p.due.is_some_and(|t| t <= now))
+            .map(|(d, _)| d.clone())
+            .collect();
         for display in due {
             if self.plays.get(&display).is_some_and(|p| p.live.is_some()) {
                 self.tick_gauge(&display, now);
                 continue;
             }
-            let Some(play) = self.plays.get_mut(&display) else { continue };
+            let Some(play) = self.plays.get_mut(&display) else {
+                continue;
+            };
             let idx = play.next_idx % play.frames.len();
             let frame = Arc::clone(&play.frames[idx].image);
             let delay = play.frames[idx].delay;
             let animated = play.frames.len() > 1;
             play.next_idx = (idx + 1) % play.frames.len();
-            let step = if animated { Some(delay) } else { play.keepalive };
+            let step = if animated {
+                Some(delay)
+            } else {
+                play.keepalive
+            };
             play.due = step.map(|s| now + s);
             self.publish(&display, &frame);
         }
@@ -277,19 +323,30 @@ impl Runner {
     /// the shown integers (or the panel's clock minute) changed or the keepalive is due; an
     /// animated background publishes every frame at the GIF's pace.
     fn tick_gauge(&mut self, display: &str, now: Instant) {
-        let Some(play) = self.plays.get_mut(display) else { return };
-        let Some(live) = play.live.as_mut() else { return };
-        let Some(renderer) = self.gauges.get_mut(&live.renderer) else { return };
+        let Some(play) = self.plays.get_mut(display) else {
+            return;
+        };
+        let Some(live) = play.live.as_mut() else {
+            return;
+        };
+        let Some(renderer) = self.gauges.get_mut(&live.renderer) else {
+            return;
+        };
         let snapshot = self.sensors.snapshot();
         let slots = live
             .sensors
             .iter()
             .map(|s| {
-                let reading = snapshot.fresh(s, SENSOR_MAX_AGE, now).and_then(|v| snapshot.readings.get(s).map(|r| (v, r.unit)));
+                let reading = snapshot
+                    .fresh(s, SENSOR_MAX_AGE, now)
+                    .and_then(|v| snapshot.readings.get(s).map(|r| (v, r.unit)));
                 GaugeKey::from_reading(reading)
             })
             .collect();
-        let key = LiveKey { minute: renderer.is_panel().then(local_minute), slots };
+        let key = LiveKey {
+            minute: renderer.is_panel().then(local_minute),
+            slots,
+        };
         let frames = renderer.frame_count();
         let idx = play.next_idx % frames;
         let keepalive_due = match (live.last.as_ref().map(|l| l.1), play.keepalive) {
@@ -322,7 +379,12 @@ impl Runner {
         }
     }
 
-    fn apply(&mut self, display: &str, spec: Option<Spec>, rx: &Receiver<EngineCmd>) -> Result<(), RenderError> {
+    fn apply(
+        &mut self,
+        display: &str,
+        spec: Option<Spec>,
+        rx: &Receiver<EngineCmd>,
+    ) -> Result<(), RenderError> {
         let Some(spec) = spec else {
             self.plays.remove(display);
             self.drop_unused_gauges();
@@ -335,19 +397,57 @@ impl Runner {
             return Ok(());
         };
         match &spec.mode {
-            DisplayMode::Gauge { style, sensor, label, min, max, accent, background_color, background, accent_end, text_color, sublabel } => {
+            DisplayMode::Gauge {
+                style,
+                sensor,
+                label,
+                min,
+                max,
+                accent,
+                background_color,
+                background,
+                accent_end,
+                text_color,
+                sublabel,
+            } => {
                 let sensors = vec![sensor.clone()];
                 let rotation = spec.rotation;
                 return self.apply_live(display, &info, spec.clone(), sensors, || {
-                    let params = GaugeParams::new(style, sensor, label.as_deref(), *min, *max, *accent, *background_color, background.as_deref())?
-                        .with_look(*accent_end, *text_color, sublabel.as_deref());
+                    let params = GaugeParams::new(
+                        style,
+                        sensor,
+                        label.as_deref(),
+                        *min,
+                        *max,
+                        *accent,
+                        *background_color,
+                        background.as_deref(),
+                    )?
+                    .with_look(*accent_end, *text_color, sublabel.as_deref());
                     GaugeRenderer::new(&info, params, rotation).map(Renderer::Gauge)
                 });
             }
-            DisplayMode::Panel { layout, sensors, accent, background_color, background, widgets } => {
+            DisplayMode::Panel {
+                layout,
+                sensors,
+                accent,
+                background_color,
+                background,
+                widgets,
+            } => {
                 let rotation = spec.rotation;
-                let params = PanelParams::new(layout, sensors, *accent, *background_color, background.as_deref()).and_then(|p| p.with_widgets(widgets));
-                let slots = params.as_ref().map(|p| p.sensors.clone()).unwrap_or_default();
+                let params = PanelParams::new(
+                    layout,
+                    sensors,
+                    *accent,
+                    *background_color,
+                    background.as_deref(),
+                )
+                .and_then(|p| p.with_widgets(widgets));
+                let slots = params
+                    .as_ref()
+                    .map(|p| p.sensors.clone())
+                    .unwrap_or_default();
                 return self.apply_live(display, &info, spec.clone(), slots, || {
                     PanelRenderer::new(&info, params?, rotation).map(Renderer::Panel)
                 });
@@ -357,7 +457,9 @@ impl Runner {
         let cancel = || !rx.is_empty();
         let rendered = match &spec.mode {
             DisplayMode::Off => zerorgb_display::render_solid(&info, Rgb::BLACK).map(single),
-            DisplayMode::Color { color } => zerorgb_display::render_solid(&info, *color).map(single),
+            DisplayMode::Color { color } => {
+                zerorgb_display::render_solid(&info, *color).map(single)
+            }
             DisplayMode::Gauge { .. } | DisplayMode::Panel { .. } => unreachable!("handled above"),
             DisplayMode::Media { path, fit } => zerorgb_display::render_media_with(
                 &info,
@@ -376,10 +478,19 @@ impl Runner {
         };
         match rendered {
             Ok(frames) => {
-                let keepalive = info.keepalive_ms.map(|ms| Duration::from_millis(u64::from(ms)));
+                let keepalive = info
+                    .keepalive_ms
+                    .map(|ms| Duration::from_millis(u64::from(ms)));
                 self.plays.insert(
                     display.to_owned(),
-                    Play { spec, frames, next_idx: 0, due: Some(Instant::now()), keepalive, live: None },
+                    Play {
+                        spec,
+                        frames,
+                        next_idx: 0,
+                        due: Some(Instant::now()),
+                        keepalive,
+                        live: None,
+                    },
                 );
                 self.drop_unused_gauges();
                 Ok(())
@@ -407,7 +518,13 @@ impl Runner {
         // Screens with the same panel geometry and settings share one renderer + cache.
         let renderer = format!(
             "{}x{} {:?} {:?} off{} {:?} rot{}",
-            info.width, info.height, info.format, info.max_bytes, info.rotation_offset, spec.mode, spec.rotation
+            info.width,
+            info.height,
+            info.format,
+            info.max_bytes,
+            info.rotation_offset,
+            spec.mode,
+            spec.rotation
         );
         if !self.gauges.contains_key(&renderer) {
             match build() {
@@ -422,7 +539,9 @@ impl Runner {
                 }
             }
         }
-        let keepalive = info.keepalive_ms.map(|ms| Duration::from_millis(u64::from(ms)));
+        let keepalive = info
+            .keepalive_ms
+            .map(|ms| Duration::from_millis(u64::from(ms)));
         self.plays.insert(
             display.to_owned(),
             Play {
@@ -431,7 +550,12 @@ impl Runner {
                 next_idx: 0,
                 due: Some(Instant::now()),
                 keepalive,
-                live: Some(Live { sensors, renderer, last: None, failing: false }),
+                live: Some(Live {
+                    sensors,
+                    renderer,
+                    last: None,
+                    failing: false,
+                }),
             },
         );
         self.drop_unused_gauges();
@@ -439,13 +563,20 @@ impl Runner {
     }
 
     fn drop_unused_gauges(&mut self) {
-        let used: std::collections::HashSet<&str> = self.plays.values().filter_map(|p| p.live.as_ref().map(|l| l.renderer.as_str())).collect();
+        let used: std::collections::HashSet<&str> = self
+            .plays
+            .values()
+            .filter_map(|p| p.live.as_ref().map(|l| l.renderer.as_str()))
+            .collect();
         self.gauges.retain(|k, _| used.contains(k.as_str()));
     }
 }
 
 fn single(image: EncodedImage) -> Vec<MediaFrame> {
-    vec![MediaFrame { image: Arc::new(image), delay: Duration::ZERO }]
+    vec![MediaFrame {
+        image: Arc::new(image),
+        delay: Duration::ZERO,
+    }]
 }
 
 /// Example reading for a sensor key that has no live value (so previews always show something):
@@ -482,14 +613,60 @@ pub fn preview_live_jpeg(
             .unwrap_or_else(|| sample_reading(s))
     };
     match mode {
-        DisplayMode::Gauge { style, sensor, label, min, max, accent, background_color, background, accent_end, text_color, sublabel } => {
-            let params = GaugeParams::new(style, sensor, label.as_deref(), *min, *max, *accent, *background_color, background.as_deref())?
-                .with_look(*accent_end, *text_color, sublabel.as_deref());
-            zerorgb_display::preview_gauge_jpeg(info, &params, rotation, Some(read(sensor)), max_edge).map(Some)
+        DisplayMode::Gauge {
+            style,
+            sensor,
+            label,
+            min,
+            max,
+            accent,
+            background_color,
+            background,
+            accent_end,
+            text_color,
+            sublabel,
+        } => {
+            let params = GaugeParams::new(
+                style,
+                sensor,
+                label.as_deref(),
+                *min,
+                *max,
+                *accent,
+                *background_color,
+                background.as_deref(),
+            )?
+            .with_look(*accent_end, *text_color, sublabel.as_deref());
+            zerorgb_display::preview_gauge_jpeg(
+                info,
+                &params,
+                rotation,
+                Some(read(sensor)),
+                max_edge,
+            )
+            .map(Some)
         }
-        DisplayMode::Panel { layout, sensors: keys, accent, background_color, background, widgets } => {
-            let params = PanelParams::new(layout, keys, *accent, *background_color, background.as_deref())?.with_widgets(widgets)?;
-            let slots = params.sensors.iter().map(|s| GaugeKey::from_reading(Some(read(s)))).collect();
+        DisplayMode::Panel {
+            layout,
+            sensors: keys,
+            accent,
+            background_color,
+            background,
+            widgets,
+        } => {
+            let params = PanelParams::new(
+                layout,
+                keys,
+                *accent,
+                *background_color,
+                background.as_deref(),
+            )?
+            .with_widgets(widgets)?;
+            let slots = params
+                .sensors
+                .iter()
+                .map(|s| GaugeKey::from_reading(Some(read(s))))
+                .collect();
             let (minute, date) = local_minute();
             let key = PanelKey::new(minute, slots).with_date(date);
             zerorgb_display::preview_panel_jpeg(info, &params, rotation, &key, max_edge).map(Some)

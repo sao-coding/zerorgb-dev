@@ -193,7 +193,11 @@ impl Effect for Animated {
                 let color = self.palette[0];
                 for (i, o) in out.iter_mut().enumerate() {
                     // Distance behind the head, measured against the travel direction.
-                    let behind = if self.reverse { i as f64 - head } else { head - i as f64 };
+                    let behind = if self.reverse {
+                        i as f64 - head
+                    } else {
+                        head - i as f64
+                    };
                     let d = behind.rem_euclid(nf);
                     *o = if d < tail {
                         let f = 1.0 - d / tail;
@@ -221,7 +225,10 @@ mod tests {
     use super::*;
 
     fn eff(id: &str, p: EffectParams) -> LightingMode {
-        LightingMode::Effect { effect: id.into(), params: p }
+        LightingMode::Effect {
+            effect: id.into(),
+            params: p,
+        }
     }
 
     fn render(mode: &LightingMode, t: f64, n: usize) -> Vec<Rgb> {
@@ -234,14 +241,21 @@ mod tests {
     #[test]
     fn descriptors_cover_all_ids() {
         for d in builtin_effects() {
-            assert!(create_renderer(&eff(&d.id, EffectParams::default())).is_ok(), "{}", d.id);
+            assert!(
+                create_renderer(&eff(&d.id, EffectParams::default())).is_ok(),
+                "{}",
+                d.id
+            );
         }
         assert_eq!(builtin_effects().len(), 6);
     }
 
     #[test]
     fn unknown_effect_errors() {
-        assert_eq!(create_renderer(&eff("nope", EffectParams::default())).err(), Some("nope".into()));
+        assert_eq!(
+            create_renderer(&eff("nope", EffectParams::default())).err(),
+            Some("nope".into())
+        );
     }
 
     #[test]
@@ -251,7 +265,9 @@ mod tests {
         let m = LightingMode::Static { color: c };
         assert_eq!(render(&m, 1.0, 2), vec![c; 2]);
         assert!(create_renderer(&m).unwrap().is_static());
-        let d = LightingMode::Direct { colors: vec![c, Rgb::WHITE, c] };
+        let d = LightingMode::Direct {
+            colors: vec![c, Rgb::WHITE, c],
+        };
         assert!(create_renderer(&d).unwrap().is_static());
         assert_eq!(render(&d, 0.0, 2), vec![c, Rgb::WHITE]);
         assert_eq!(render(&d, 0.0, 4), vec![c, Rgb::WHITE, c, Rgb::BLACK]);
@@ -259,8 +275,15 @@ mod tests {
 
     #[test]
     fn static_effect_uses_palette_and_brightness() {
-        assert_eq!(render(&eff("static", EffectParams::default()), 0.0, 1), vec![Rgb::WHITE]);
-        let p = EffectParams { colors: vec![Rgb::new(200, 100, 0)], brightness: 50, ..Default::default() };
+        assert_eq!(
+            render(&eff("static", EffectParams::default()), 0.0, 1),
+            vec![Rgb::WHITE]
+        );
+        let p = EffectParams {
+            colors: vec![Rgb::new(200, 100, 0)],
+            brightness: 50,
+            ..Default::default()
+        };
         let m = eff("static", p);
         assert_eq!(render(&m, 0.0, 1), vec![Rgb::new(100, 50, 0)]);
         assert!(create_renderer(&m).unwrap().is_static());
@@ -294,16 +317,26 @@ mod tests {
 
     #[test]
     fn speed_zero_is_frozen() {
-        let p = EffectParams { speed: 0, ..Default::default() };
+        let p = EffectParams {
+            speed: 0,
+            ..Default::default()
+        };
         let m = eff("rainbow_wave", p);
         assert_eq!(render(&m, 0.0, 8), render(&m, 100.0, 8));
         assert!(create_renderer(&m).unwrap().is_static());
-        assert!(!create_renderer(&eff("rainbow_wave", EffectParams::default())).unwrap().is_static());
+        assert!(
+            !create_renderer(&eff("rainbow_wave", EffectParams::default()))
+                .unwrap()
+                .is_static()
+        );
     }
 
     #[test]
     fn brightness_zero_is_black() {
-        let p = EffectParams { brightness: 0, ..Default::default() };
+        let p = EffectParams {
+            brightness: 0,
+            ..Default::default()
+        };
         for d in builtin_effects() {
             let out = render(&eff(&d.id, p.clone()), 0.4, 8);
             assert!(out.iter().all(|c| *c == Rgb::BLACK), "{}", d.id);
@@ -314,7 +347,10 @@ mod tests {
     fn rainbow_starts_red_and_reverse_flips() {
         let fwd = render(&eff("rainbow_wave", EffectParams::default()), 0.0, 6);
         assert_eq!(fwd[0], Rgb::new(255, 0, 0));
-        let p = EffectParams { reverse: true, ..Default::default() };
+        let p = EffectParams {
+            reverse: true,
+            ..Default::default()
+        };
         let a = render(&eff("rainbow_wave", EffectParams::default()), 0.5, 12);
         let b = render(&eff("rainbow_wave", p), 0.5, 12);
         assert_ne!(a, b);
@@ -322,7 +358,10 @@ mod tests {
 
     #[test]
     fn breathing_pulses() {
-        let p = EffectParams { speed: 100, ..Default::default() };
+        let p = EffectParams {
+            speed: 100,
+            ..Default::default()
+        };
         let m = eff("breathing", p);
         assert_eq!(render(&m, 0.0, 2), vec![Rgb::BLACK; 2]);
         assert_eq!(render(&m, 0.5, 2), vec![Rgb::WHITE; 2]);
@@ -340,14 +379,21 @@ mod tests {
     fn gradient_scrolls() {
         let m = eff("gradient_wave", EffectParams::default());
         assert_ne!(render(&m, 0.0, 10), render(&m, 1.0, 10));
-        let p = EffectParams { colors: vec![Rgb::new(255, 0, 0), Rgb::new(0, 0, 255)], ..Default::default() };
+        let p = EffectParams {
+            colors: vec![Rgb::new(255, 0, 0), Rgb::new(0, 0, 255)],
+            ..Default::default()
+        };
         let out = render(&eff("gradient_wave", p), 0.0, 4);
         assert_eq!(out[0], Rgb::new(255, 0, 0));
     }
 
     #[test]
     fn comet_head_and_tail() {
-        let p = EffectParams { speed: 0, colors: vec![Rgb::new(255, 0, 0)], ..Default::default() };
+        let p = EffectParams {
+            speed: 0,
+            colors: vec![Rgb::new(255, 0, 0)],
+            ..Default::default()
+        };
         let out = render(&eff("comet", p.clone()), 0.0, 12);
         assert_eq!(out[0], Rgb::new(255, 0, 0));
         // Tail trails behind the head (wraps to the end of the strip).

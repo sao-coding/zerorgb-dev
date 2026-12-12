@@ -53,7 +53,11 @@ mod ffi {
     }
     #[link(name = "kernel32")]
     extern "system" {
-        pub fn GetSystemTimes(idle: *mut FileTime, kernel: *mut FileTime, user: *mut FileTime) -> i32;
+        pub fn GetSystemTimes(
+            idle: *mut FileTime,
+            kernel: *mut FileTime,
+            user: *mut FileTime,
+        ) -> i32;
         pub fn GlobalMemoryStatusEx(buf: *mut MemoryStatusEx) -> i32;
     }
 }
@@ -77,7 +81,8 @@ impl SensorSource for SystemSource {
     fn poll(&mut self, out: &mut SensorSnapshot) {
         let at = Instant::now();
         let mut put = |k: &str, value: f32, unit| {
-            out.readings.insert(k.to_owned(), SensorReading { value, unit, at });
+            out.readings
+                .insert(k.to_owned(), SensorReading { value, unit, at });
         };
         let (mut idle, mut kernel, mut user) = Default::default();
         // SAFETY: valid out pointers to plain structs.
@@ -93,13 +98,24 @@ impl SensorSource for SystemSource {
         // SAFETY: `length` is set as required.
         if unsafe { ffi::GlobalMemoryStatusEx(&mut m) } != 0 {
             put(keys::RAM_LOAD, m.memory_load as f32, SensorUnit::Percent);
-            put(keys::RAM_USED_MB, (m.total_phys.saturating_sub(m.avail_phys) / (1024 * 1024)) as f32, SensorUnit::Megabytes);
+            put(
+                keys::RAM_USED_MB,
+                (m.total_phys.saturating_sub(m.avail_phys) / (1024 * 1024)) as f32,
+                SensorUnit::Megabytes,
+            );
         }
     }
 
     #[cfg(not(windows))]
     fn poll(&mut self, _out: &mut SensorSnapshot) {
-        let _ = (Instant::now(), SensorReading { value: 0.0, unit: SensorUnit::Percent, at: Instant::now() });
+        let _ = (
+            Instant::now(),
+            SensorReading {
+                value: 0.0,
+                unit: SensorUnit::Percent,
+                at: Instant::now(),
+            },
+        );
     }
 }
 

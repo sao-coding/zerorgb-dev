@@ -70,7 +70,8 @@ impl Budget {
 
     fn arm(&self, limit: Duration) {
         let limit_ns = u64::try_from(limit.as_nanos()).unwrap_or(u64::MAX / 2);
-        self.limit_ms.store(limit.as_millis() as u64, Ordering::Relaxed);
+        self.limit_ms
+            .store(limit.as_millis() as u64, Ordering::Relaxed);
         self.deadline_ns
             .store(self.now_ns().saturating_add(limit_ns), Ordering::Release);
     }
@@ -125,7 +126,15 @@ impl Vm {
         let globals = lua.globals();
         // mlua installs `require` (filesystem) and `loadstring`; remove everything that can
         // load code or escape the sandbox.
-        for name in ["require", "loadstring", "load", "dofile", "getfenv", "setfenv", "newproxy"] {
+        for name in [
+            "require",
+            "loadstring",
+            "load",
+            "dofile",
+            "getfenv",
+            "setfenv",
+            "newproxy",
+        ] {
             globals.raw_set(name, Value::Nil)?;
         }
         // Our own `require`: only the plugin's declared modules, from precompiled bytecode.
@@ -217,7 +226,11 @@ impl Vm {
     }
 
     /// Wrap an opened endpoint into the `dev` userdata handed to the plugin.
-    pub fn make_dev(&self, handle: TransportHandle, info: TransportInfo) -> mlua::Result<AnyUserData> {
+    pub fn make_dev(
+        &self,
+        handle: TransportHandle,
+        info: TransportInfo,
+    ) -> mlua::Result<AnyUserData> {
         self.lua.create_userdata(DevHandle {
             io: Mutex::new(handle),
             budget: self.budget.clone(),
@@ -428,7 +441,11 @@ impl DevHandle {
     /// of the current call's budget.
     fn usb_timeout(&self, requested: Option<f64>) -> u32 {
         let ms = requested.unwrap_or(DEFAULT_USB_TIMEOUT_MS);
-        let mut ms = if ms.is_finite() { ms.clamp(0.0, MAX_USB_TIMEOUT_MS) } else { DEFAULT_USB_TIMEOUT_MS };
+        let mut ms = if ms.is_finite() {
+            ms.clamp(0.0, MAX_USB_TIMEOUT_MS)
+        } else {
+            DEFAULT_USB_TIMEOUT_MS
+        };
         if let Some(rem) = self.budget.remaining() {
             ms = ms.min(rem.as_millis() as f64);
         }
@@ -475,16 +492,22 @@ impl UserData for DevHandle {
         });
         fields.add_field_method_get("vid", |_, t| Ok(t.info.vendor_id()));
         fields.add_field_method_get("pid", |_, t| Ok(t.info.product_id()));
-        fields.add_field_method_get("serial", |_, t| Ok(t.info.serial_number().map(str::to_owned)));
+        fields.add_field_method_get("serial", |_, t| {
+            Ok(t.info.serial_number().map(str::to_owned))
+        });
         fields.add_field_method_get("path", |_, t| Ok(t.info.path().to_owned()));
         fields.add_field_method_get("product", |_, t| Ok(t.info.product().map(str::to_owned)));
         // USB only (nil on HID devices).
         fields.add_field_method_get("interface", |_, t| match (&t.info, &*t.io.lock()) {
-            (TransportInfo::Usb(_), TransportHandle::Usb(d)) => Ok(Value::Integer(d.interface_number().into())),
+            (TransportInfo::Usb(_), TransportHandle::Usb(d)) => {
+                Ok(Value::Integer(d.interface_number().into()))
+            }
             _ => Ok(Value::Nil),
         });
         fields.add_field_method_get("port_chain", |lua, t| match &t.info {
-            TransportInfo::Usb(u) => Ok(Value::Table(lua.create_sequence_from(u.port_chain.iter().copied())?)),
+            TransportInfo::Usb(u) => Ok(Value::Table(
+                lua.create_sequence_from(u.port_chain.iter().copied())?,
+            )),
             _ => Ok(Value::Nil),
         });
         // I2C only (nil otherwise).
@@ -524,7 +547,9 @@ impl UserData for DevHandle {
         });
         methods.add_method("get_feature", |lua, t, (report_id, len): (u8, usize)| {
             if !(1..=MAX_REPORT_LEN).contains(&len) {
-                return Err(mlua::Error::runtime("dev:get_feature: len must be 1..=65535"));
+                return Err(mlua::Error::runtime(
+                    "dev:get_feature: len must be 1..=65535",
+                ));
             }
             let mut buf = vec![0u8; len];
             buf[0] = report_id;
@@ -550,21 +575,27 @@ impl UserData for DevHandle {
         });
 
         // ---- USB ----
-        methods.add_method("write_ep", |_, t, (ep, data, timeout_ms): (u8, Value, Option<f64>)| {
-            let bytes = value_to_bytes(&data)?;
-            let timeout = t.usb_timeout(timeout_ms);
-            t.usb("write_ep", |d| d.write_endpoint(ep, &bytes, timeout))
-        });
-        methods.add_method("read_ep", |lua, t, (ep, len, timeout_ms): (u8, usize, Option<f64>)| {
-            if !(1..=MAX_REPORT_LEN).contains(&len) {
-                return Err(mlua::Error::runtime("dev:read_ep: len must be 1..=65535"));
-            }
-            let timeout = t.usb_timeout(timeout_ms);
-            let mut buf = vec![0u8; len];
-            let n = t.usb("read_ep", |d| d.read_endpoint(ep, &mut buf, timeout))?;
-            buf.truncate(n.min(len));
-            lua.create_string(&buf)
-        });
+        methods.add_method(
+            "write_ep",
+            |_, t, (ep, data, timeout_ms): (u8, Value, Option<f64>)| {
+                let bytes = value_to_bytes(&data)?;
+                let timeout = t.usb_timeout(timeout_ms);
+                t.usb("write_ep", |d| d.write_endpoint(ep, &bytes, timeout))
+            },
+        );
+        methods.add_method(
+            "read_ep",
+            |lua, t, (ep, len, timeout_ms): (u8, usize, Option<f64>)| {
+                if !(1..=MAX_REPORT_LEN).contains(&len) {
+                    return Err(mlua::Error::runtime("dev:read_ep: len must be 1..=65535"));
+                }
+                let timeout = t.usb_timeout(timeout_ms);
+                let mut buf = vec![0u8; len];
+                let n = t.usb("read_ep", |d| d.read_endpoint(ep, &mut buf, timeout))?;
+                buf.truncate(n.min(len));
+                lua.create_string(&buf)
+            },
+        );
 
         // ---- I2C (bound to the manifest's slave address) ----
         methods.add_method("i2c_write", |_, t, (reg, data): (Value, Value)| {
@@ -580,7 +611,9 @@ impl UserData for DevHandle {
         methods.add_method("i2c_read", |lua, t, (reg, len): (Value, usize)| {
             let reg = reg_arg(&reg, "i2c_read")?;
             if !(1..=MAX_I2C_LEN).contains(&len) {
-                return Err(mlua::Error::runtime(format!("dev:i2c_read: len must be 1..={MAX_I2C_LEN}")));
+                return Err(mlua::Error::runtime(format!(
+                    "dev:i2c_read: len must be 1..={MAX_I2C_LEN}"
+                )));
             }
             let mut buf = vec![0u8; len];
             t.i2c("i2c_read", |d| d.read(reg, &mut buf))?;
